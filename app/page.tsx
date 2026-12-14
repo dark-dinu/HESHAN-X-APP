@@ -8,6 +8,7 @@ import ChannelPromo from '@/components/ChannelPromo'
 import FullScreenAdModal from '@/components/FullScreenAdModal'
 import LimitShareModal from '@/components/LimitShareModal'
 import { useDownloader } from '@/hooks/useDownloader'
+import { useI18n } from '@/components/I18nProvider'
 import {
   PlanTier,
   QuotaState,
@@ -18,6 +19,7 @@ import {
 } from '@/lib/quota'
 
 export default function HomePage() {
+  const { t, openVipFor } = useI18n()
   const [plat, setPlat] = useState<PlatformConfig>(PLATFORMS[0])
   const [fmtIdx, setFmtIdx] = useState(0)
   const [url, setUrl] = useState('')
@@ -71,7 +73,6 @@ export default function HomePage() {
     })
   }, [])
 
-  // Count completed download after result renders so download speed is never slowed down
   useEffect(() => {
     if (prevBusyRef.current && !dl.busy && dl.result && !dl.error) {
       const finishedUrl = url.trim()
@@ -141,19 +142,26 @@ export default function HomePage() {
   const remaining = getRemainingDownloads(tier, quota)
   const totalLimit = getTotalLimit(tier, quota)
 
+  const vipShowcase = [
+    { icon: '🎬', title: t('vip4kTitle'), desc: t('vip4kDesc') },
+    { icon: '🎵', title: t('vipAudioTitle'), desc: t('vipAudioDesc') },
+    { icon: '✨', title: t('vipAiTitle'), desc: t('vipAiDesc') },
+    { icon: '⚡', title: t('vipBatchTitle'), desc: t('vipBatchDesc') },
+  ]
+
   return (
     <>
       <div className="hero-tag fade" style={{ ['--i' as any]: 0 }}>
-        <span /> Encrypted Proxy • All-In-One Media Engine
+        <span /> {t('brandSub')}
       </div>
       <h1 className="fade" style={{ ['--i' as any]: 1 }}>
-        Download <em key={plat.id}>{plat.name}</em> Media
+        {t('heroTitlePrefix')} <em key={plat.id}>{plat.name}</em> {t('heroTitleSuffix')}
       </h1>
       <p className="sub fade" style={{ ['--i' as any]: 2 }}>
-        Paste any link or number. Platform will be auto-detected.
+        {t('heroSub')}
       </p>
 
-      {/* Daily Quota & Bonus Status Bar */}
+      {/* Daily Quota & VIP Status Bar */}
       <div
         className="fade"
         style={{
@@ -165,51 +173,76 @@ export default function HomePage() {
           gap: 8,
           maxWidth: 680,
           margin: '0 auto 14px',
-          padding: '8px 14px',
-          borderRadius: 14,
-          background: 'rgba(15, 23, 42, 0.72)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          padding: '10px 14px',
+          borderRadius: 16,
+          background:
+            tier === 'premium'
+              ? 'linear-gradient(135deg, rgba(250, 204, 21, 0.16), rgba(15, 23, 42, 0.9))'
+              : 'rgba(15, 23, 42, 0.78)',
+          border:
+            tier === 'premium'
+              ? '1px solid rgba(250, 204, 21, 0.42)'
+              : '1px solid rgba(255, 255, 255, 0.09)',
           fontSize: 12.5,
         }}
       >
         {tier === 'premium' ? (
-          <span style={{ color: '#fbbf24', fontWeight: 700 }}>
-            👑 VIP Premium Active • Unlimited Downloads &amp; Zero Ads
-          </span>
+          <span style={{ color: '#fbbf24', fontWeight: 800 }}>👑 {t('vipActive')}</span>
         ) : (
           <>
             <span style={{ color: '#cbd5e1', fontWeight: 600 }}>
-              ⚡ Today&apos;s Downloads:{' '}
+              ⚡ {t('todayDownloads')}{' '}
               <strong style={{ color: remaining > 0 ? '#4ade80' : '#f87171' }}>
-                {remaining} / {totalLimit} Left
+                {remaining} / {totalLimit} {t('left')}
               </strong>
               {quota.bonus > 0 && (
-                <span style={{ color: '#38bdf8', marginLeft: 6 }}>(+5 Bonus Active)</span>
+                <span style={{ color: '#38bdf8', marginLeft: 6 }}>({t('bonusActive')})</span>
               )}
             </span>
 
-            {!quota.bonusClaimed && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {!quota.bonusClaimed && (
+                <button
+                  type="button"
+                  onClick={() => setShowLimitModal(true)}
+                  style={{
+                    border: '1px solid rgba(34, 197, 94, 0.35)',
+                    background: 'rgba(34, 197, 94, 0.14)',
+                    color: '#4ade80',
+                    padding: '5px 10px',
+                    borderRadius: 10,
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {t('freeBonusBtn')}
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => setShowLimitModal(true)}
+                onClick={() => openVipFor('Unlimited VIP Access')}
                 style={{
-                  border: '1px solid rgba(34, 197, 94, 0.35)',
-                  background: 'rgba(34, 197, 94, 0.14)',
-                  color: '#4ade80',
-                  padding: '4px 10px',
-                  borderRadius: 9,
+                  border: '1px solid rgba(250, 204, 21, 0.5)',
+                  background: 'linear-gradient(135deg, #facc15, #f59e0b)',
+                  color: '#090d16',
+                  padding: '5px 11px',
+                  borderRadius: 10,
                   fontSize: 11.5,
-                  fontWeight: 700,
+                  fontWeight: 800,
                   cursor: 'pointer',
+                  boxShadow: '0 4px 12px rgba(250, 204, 21, 0.28)',
                 }}
               >
-                +5 Free (WhatsApp Share)
+                {t('unlockVip')}
               </button>
-            )}
+            </div>
           </>
         )}
       </div>
 
+      {/* Platform Selector Grid */}
       <div className="plats fade" style={{ ['--i' as any]: 3 }}>
         {PLATFORMS.map((p) => (
           <button key={p.id} type="button" className={p.id === plat.id ? 'on' : ''} onClick={() => pick(p)}>
@@ -219,6 +252,7 @@ export default function HomePage() {
         ))}
       </div>
 
+      {/* Main Downloader Box */}
       <form className="box fade" style={{ ['--i' as any]: 4 }} onSubmit={submit}>
         <div className="row">
           <div className="input-wrap">
@@ -232,11 +266,11 @@ export default function HomePage() {
               spellCheck={false}
             />
             <button type="button" className="action-chip" onClick={clip}>
-              {url ? 'Clear' : 'Paste'}
+              {url ? t('clear') : t('paste')}
             </button>
           </div>
           <button className="btn" type="submit" disabled={busy(dl.busy, url)}>
-            {dl.busy ? <span className="spin" /> : 'Download'}
+            {dl.busy ? <span className="spin" /> : t('download')}
           </button>
         </div>
 
@@ -251,6 +285,66 @@ export default function HomePage() {
         <CompactProgress percent={dl.pct} status={dl.stat} error={dl.error} />
         {dl.result && <ResultCard result={dl.result} icon={plat.icon} name={plat.name} />}
       </form>
+
+      {/* VIP PRO SHOWCASE (Tempts Normal Users to Unlock VIP without blocking normal downloads) */}
+      <div className="vip-gold-card fade" style={{ ['--i' as any]: 5, marginTop: 18, borderRadius: 22, padding: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 800, color: '#facc15', letterSpacing: '0.04em' }}>
+            <span>👑 {t('vipShowcaseTitle')}</span>
+          </div>
+          {tier !== 'premium' && (
+            <button
+              type="button"
+              onClick={() => openVipFor('VIP Pro Studio')}
+              style={{
+                background: 'rgba(250, 204, 21, 0.18)',
+                border: '1px solid rgba(250, 204, 21, 0.45)',
+                color: '#fde047',
+                padding: '4px 10px',
+                borderRadius: 999,
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              {t('unlockVip')}
+            </button>
+          )}
+        </div>
+
+        <div className="vip-feature-grid">
+          {vipShowcase.map((item) => (
+            <button
+              key={item.title}
+              type="button"
+              className="vip-feat-item"
+              onClick={() => {
+                if (tier !== 'premium') {
+                  openVipFor(item.title)
+                }
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                <span style={{ fontSize: 18 }}>{item.icon}</span>
+                <span
+                  style={{
+                    fontSize: 9.5,
+                    fontWeight: 800,
+                    padding: '2px 7px',
+                    borderRadius: 999,
+                    background: tier === 'premium' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(250, 204, 21, 0.18)',
+                    color: tier === 'premium' ? '#34d399' : '#facc15',
+                  }}
+                >
+                  {tier === 'premium' ? 'UNLOCKED ✓' : `🔒 ${t('vipBadge')}`}
+                </span>
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', marginBottom: 2 }}>{item.title}</div>
+              <div style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.4 }}>{item.desc}</div>
+            </button>
+          ))}
+        </div>
+      </div>
 
       <LiveStats />
 
