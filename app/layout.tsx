@@ -1,6 +1,7 @@
 import './globals.css'
 import type { Metadata, Viewport } from 'next'
 import Nav from '@/components/Nav'
+import Snowfall from '@/components/Snowfall'
 import { I18nProvider } from '@/components/I18nProvider'
 
 export const metadata: Metadata = {
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <i />
             <i />
           </div>
+          <Snowfall />
           <Nav />
           <main>{children}</main>
           <footer>
