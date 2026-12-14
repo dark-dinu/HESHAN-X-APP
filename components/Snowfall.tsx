@@ -36,10 +36,9 @@ export default function Snowfall() {
     }
     window.addEventListener('resize', onResize)
 
-    // Screen size එකට ගැළපෙන විදිහට ස්වභාවික හිම පියලි ප්‍රමාණය
     const count = width < 520 ? 38 : 65
     const flakes: Flake[] = Array.from({ length: count }, () => {
-      const depth = Math.random() // 0 = ඈතින් පේන පොඩි හිම, 1 = ළඟින් වැටෙන ලොකු හිම
+      const depth = Math.random()
       return {
         x: Math.random() * width,
         y: Math.random() * height,
@@ -67,7 +66,6 @@ export default function Snowfall() {
         if (f.x > width + 8) f.x = -8
         if (f.x < -8) f.x = width + 8
 
-        // ඇත්තම හිම පියල්ලක් වගේ මැද සුදු පාට සහ වටේට මෘදු Glow එකක්
         const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.radius * 1.6)
         grad.addColorStop(0, `rgba(255, 255, 255, ${f.opacity})`)
         grad.addColorStop(0.6, `rgba(226, 241, 255, ${f.opacity * 0.55})`)
@@ -100,7 +98,7 @@ export default function Snowfall() {
         position: 'fixed',
         inset: 0,
         zIndex: 45,
-        pointerEvents: 'none', // කිසිම බටන් එකකට බාධාවක් නොවී ටච් වෙන්න
+        pointerEvents: 'none',
       }}
     />
   )
