@@ -1,105 +1,96 @@
 'use client'
-import { useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { useI18n } from './I18nProvider'
 
-type Flake = {
-  x: number
-  y: number
-  radius: number
-  speedY: number
-  drift: number
-  swingSpeed: number
-  swingStep: number
+type FlakeItem = {
+  id: number
+  left: number
+  size: number
+  duration: number
+  delay: number
   opacity: number
+  drift: number
 }
 
 export default function Snowfall() {
-  const { snowOn, dataSaver, animationsOn } = useI18n()
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const { snowOn, dataSaver } = useI18n()
+  const [flakes, setFlakes] = useState<FlakeItem[]>([])
 
   useEffect(() => {
-    if (!snowOn || dataSaver || !animationsOn) return
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 520
+    const count = isMobile ? 28 : 45
 
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
+    const generated: FlakeItem[] = Array.from({ length: count }, (_, i) => ({
+      id: i,
+      left: Math.random() * 100,
+      size: 3 + Math.random() * 5,
+      duration: 7 + Math.random() * 9,
+      delay: -(Math.random() * 12),
+      opacity: 0.35 + Math.random() * 0.55,
+      drift: (Math.random() - 0.5) * 60,
+    }))
 
-    let animId = 0
-    let width = (canvas.width = window.innerWidth)
-    let height = (canvas.height = window.innerHeight)
+    setFlakes(generated)
+  }, [])
 
-    const onResize = () => {
-      if (!canvas) return
-      width = canvas.width = window.innerWidth
-      height = canvas.height = window.innerHeight
-    }
-    window.addEventListener('resize', onResize)
-
-    const count = width < 520 ? 38 : 65
-    const flakes: Flake[] = Array.from({ length: count }, () => {
-      const depth = Math.random()
-      return {
-        x: Math.random() * width,
-        y: Math.random() * height,
-        radius: 1.1 + depth * 2.5,
-        speedY: 0.45 + depth * 1.15,
-        drift: (Math.random() - 0.5) * 0.35,
-        swingSpeed: 0.008 + Math.random() * 0.014,
-        swingStep: Math.random() * Math.PI * 2,
-        opacity: 0.22 + depth * 0.55,
-      }
-    })
-
-    const render = () => {
-      ctx.clearRect(0, 0, width, height)
-
-      for (const f of flakes) {
-        f.swingStep += f.swingSpeed
-        f.y += f.speedY
-        f.x += Math.sin(f.swingStep) * 0.45 + f.drift
-
-        if (f.y > height + 8) {
-          f.y = -8
-          f.x = Math.random() * width
-        }
-        if (f.x > width + 8) f.x = -8
-        if (f.x < -8) f.x = width + 8
-
-        const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.radius * 1.6)
-        grad.addColorStop(0, `rgba(255, 255, 255, ${f.opacity})`)
-        grad.addColorStop(0.6, `rgba(226, 241, 255, ${f.opacity * 0.55})`)
-        grad.addColorStop(1, 'rgba(255, 255, 255, 0)')
-
-        ctx.beginPath()
-        ctx.fillStyle = grad
-        ctx.arc(f.x, f.y, f.radius * 1.6, 0, Math.PI * 2)
-        ctx.fill()
-      }
-
-      animId = requestAnimationFrame(render)
-    }
-
-    render()
-
-    return () => {
-      cancelAnimationFrame(animId)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [snowOn, dataSaver, animationsOn])
-
-  if (!snowOn || dataSaver || !animationsOn) return null
+  if (!snowOn || dataSaver || flakes.length === 0) return null
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 45,
-        pointerEvents: 'none',
-      }}
-    />
+    <>
+      <style>{`
+        @keyframes heshanSnowFall {
+          0% {
+            transform: translate3d(0, -15px, 0) scale(0.9);
+          }
+          50% {
+            transform: translate3d(var(--drift, 20px), 50vh, 0) scale(1.05);
+          }
+          100% {
+            transform: translate3d(calc(var(--drift, 20px) * -0.6), 105vh, 0) scale(0.95);
+          }
+        }
+        .heshan-snowflake {
+          position: fixed;
+          top: -12px;
+          border-radius: 50%;
+          background: radial-gradient(circle, #ffffff 0%, rgba(226, 241, 255, 0.85) 55%, rgba(255, 255, 255, 0) 100%);
+          box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
+          pointer-events: none;
+          will-change: transform;
+          animation-name: heshanSnowFall;
+          animation-timing-function: linear;
+          animation-iteration-count: infinite;
+        }
+      `}</style>
+
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 9990,
+          pointerEvents: 'none',
+          overflow: 'hidden',
+        }}
+      >
+        {flakes.map((f) => (
+          <span
+            key={f.id}
+            className="heshan-snowflake"
+            style={
+              {
+                left: `${f.left}%`,
+                width: `${f.size}px`,
+                height: `${f.size}px`,
+                opacity: f.opacity,
+                animationDuration: `${f.duration}s`,
+                animationDelay: `${f.delay}s`,
+                ['--drift' as any]: `${f.drift}px`,
+              } as React.CSSProperties
+            }
+          />
+        ))}
+      </div>
+    </>
   )
 }
