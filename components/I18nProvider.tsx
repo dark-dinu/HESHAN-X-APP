@@ -37,6 +37,7 @@ const TRANSLATIONS: Record<LangCode, Dict> = {
     settings: 'Settings',
     language: 'Language',
     animations: 'Smooth Animations',
+    snowEffect: 'Christmas Snowfall',
     dataSaver: 'Data Saver Mode',
     contactDev: 'Contact Developer',
     privacyPolicy: 'Privacy & Zero-Log Policy',
@@ -79,6 +80,7 @@ const TRANSLATIONS: Record<LangCode, Dict> = {
     settings: 'සැකසුම් (Settings)',
     language: 'භාෂාව (Language)',
     animations: 'සුමට සජීවීකරණ (Animations)',
+    snowEffect: 'නත්තල් හිම වැටීම (Snow)',
     dataSaver: 'ඩේටා ඉතිරි කිරීම (Data Saver)',
     contactDev: 'Developer සම්බන්ධ කරගන්න',
     privacyPolicy: 'පෞද්ගලිකත්ව ප්‍රතිපත්තිය (Privacy)',
@@ -121,6 +123,7 @@ const TRANSLATIONS: Record<LangCode, Dict> = {
     settings: 'الإعدادات',
     language: 'اللغة',
     animations: 'الرسوم المتحركة السلسة',
+    snowEffect: 'تساقط الثلوج (الكريسماس)',
     dataSaver: 'وضع توفير البيانات',
     contactDev: 'تواصل مع المطور',
     privacyPolicy: 'سياسة الخصوصية والأمان',
@@ -142,6 +145,8 @@ type I18nContextType = {
   t: (key: string) => string
   animationsOn: boolean
   setAnimationsOn: (v: boolean) => void
+  snowOn: boolean
+  setSnowOn: (v: boolean) => void
   dataSaver: boolean
   setDataSaver: (v: boolean) => void
   vipModalOpen: boolean
@@ -155,6 +160,7 @@ const I18nContext = createContext<I18nContextType | null>(null)
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<LangCode>('en')
   const [animationsOn, setAnimationsOnState] = useState(true)
+  const [snowOn, setSnowOnState] = useState(true)
   const [dataSaver, setDataSaverState] = useState(false)
   const [vipModalOpen, setVipModalOpen] = useState(false)
   const [vipFeatureName, setVipFeatureName] = useState('4K Ultra HD & Zero Ads')
@@ -165,6 +171,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       if (savedLang && TRANSLATIONS[savedLang]) setLangState(savedLang)
       const savedAnim = localStorage.getItem('heshan_anim')
       if (savedAnim === 'false') setAnimationsOnState(false)
+      const savedSnow = localStorage.getItem('heshan_snow')
+      if (savedSnow === 'false') setSnowOnState(false)
       const savedData = localStorage.getItem('heshan_data_saver')
       if (savedData === 'true') setDataSaverState(true)
     } catch {}
@@ -187,12 +195,19 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
+      localStorage.setItem('heshan_snow', String(snowOn))
+    } catch {}
+  }, [snowOn])
+
+  useEffect(() => {
+    try {
       localStorage.setItem('heshan_data_saver', String(dataSaver))
     } catch {}
   }, [dataSaver])
 
   const setLang = (l: LangCode) => setLangState(l)
   const setAnimationsOn = (v: boolean) => setAnimationsOnState(v)
+  const setSnowOn = (v: boolean) => setSnowOnState(v)
   const setDataSaver = (v: boolean) => setDataSaverState(v)
 
   const openVipFor = (feature?: string) => {
@@ -210,6 +225,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
         t,
         animationsOn,
         setAnimationsOn,
+        snowOn,
+        setSnowOn,
         dataSaver,
         setDataSaver,
         vipModalOpen,
@@ -232,6 +249,8 @@ export function useI18n() {
       t: (k: string) => TRANSLATIONS.en[k] || k,
       animationsOn: true,
       setAnimationsOn: () => {},
+      snowOn: true,
+      setSnowOn: () => {},
       dataSaver: false,
       setDataSaver: () => {},
       vipModalOpen: false,
