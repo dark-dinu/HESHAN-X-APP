@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import AuthModal, { AuthUser } from './AuthModal'
 import AdminModal from './AdminModal'
+import { LangCode, useI18n } from './I18nProvider'
 
 type ExtendedUser = AuthUser & {
   plan?: 'normal' | 'premium'
@@ -11,6 +12,7 @@ type ExtendedUser = AuthUser & {
 }
 
 type ModeKey = 'downloader' | 'music' | 'movies' | 'images' | 'ai' | 'chat'
+type InfoSheetType = 'vip' | 'contact' | 'privacy' | 'terms' | null
 
 const NAV_ITEMS: {
   key: ModeKey
@@ -81,113 +83,48 @@ function ModeIcon({
 }) {
   if (mode === 'downloader') {
     return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className={active ? 'heshan-icon-bounce' : ''}
-      >
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={active ? 'heshan-icon-bounce' : ''}>
         <path d="M12 3v12" />
         <path d="m7 10 5 5 5-5" />
         <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
       </svg>
     )
   }
-
   if (mode === 'music') {
     return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className={active ? 'heshan-icon-wave' : ''}
-      >
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={active ? 'heshan-icon-wave' : ''}>
         <path d="M9 18V5l12-2v13" />
         <circle cx="6" cy="18" r="3" />
         <circle cx="18" cy="16" r="3" />
       </svg>
     )
   }
-
   if (mode === 'movies') {
     return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className={active ? 'heshan-icon-pulse' : ''}
-      >
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={active ? 'heshan-icon-pulse' : ''}>
         <rect x="2" y="3" width="20" height="18" rx="3" />
         <path d="M7 3v18M17 3v18M2 9h5M2 15h5M17 9h5M17 15h5" />
       </svg>
     )
   }
-
   if (mode === 'images') {
     return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className={active ? 'heshan-icon-pulse' : ''}
-      >
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={active ? 'heshan-icon-pulse' : ''}>
         <rect x="3" y="3" width="18" height="18" rx="3" />
         <circle cx="8.5" cy="8.5" r="1.5" />
         <path d="m21 15-5-5L5 21" />
       </svg>
     )
   }
-
   if (mode === 'ai') {
     return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className={active ? 'heshan-icon-pulse' : ''}
-      >
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={active ? 'heshan-icon-pulse' : ''}>
         <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
       </svg>
     )
   }
-
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={active ? 'heshan-icon-pulse' : ''}
-    >
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={active ? 'heshan-icon-pulse' : ''}>
       <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
       <circle cx="9.5" cy="12" r="1" fill="currentColor" stroke="none" />
       <circle cx="12.5" cy="12" r="1" fill="currentColor" stroke="none" />
@@ -198,13 +135,7 @@ function ModeIcon({
 
 function CrownIcon({ size = 13 }: { size?: number }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      style={{ color: '#facc15', flexShrink: 0 }}
-    >
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" style={{ color: '#facc15', flexShrink: 0 }}>
       <path d="M2 19h20v2H2v-2zm1.5-11L7 12l5-7 5 7 3.5-4L19 17H5L3.5 8z" />
     </svg>
   )
@@ -212,17 +143,7 @@ function CrownIcon({ size = 13 }: { size?: number }) {
 
 function UserIcon({ size = 13 }: { size?: number }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      style={{ flexShrink: 0 }}
-    >
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
       <circle cx="12" cy="8" r="4" />
       <path d="M4 20c1.8-3.6 5-5 8-5s6.2 1.4 8 5" />
     </svg>
@@ -231,11 +152,27 @@ function UserIcon({ size = 13 }: { size?: number }) {
 
 export default function Nav() {
   const path = usePathname()
+  const {
+    lang,
+    setLang,
+    t,
+    animationsOn,
+    setAnimationsOn,
+    dataSaver,
+    setDataSaver,
+    vipModalOpen,
+    setVipModalOpen,
+    vipFeatureName,
+  } = useI18n()
+
   const [user, setUser] = useState<ExtendedUser | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [adminOpen, setAdminOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [navDropOpen, setNavDropOpen] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [infoSheet, setInfoSheet] = useState<InfoSheetType>(null)
+
   const menuRef = useRef<HTMLDivElement>(null)
   const navDropRef = useRef<HTMLDivElement>(null)
 
@@ -275,111 +212,50 @@ export default function Nav() {
   const isPremium = isOwner || user?.plan === 'premium'
 
   const currentItem =
-    NAV_ITEMS.find((item) =>
-      item.href === '/' ? path === '/' : path.startsWith(item.href)
-    ) || NAV_ITEMS[0]
+    NAV_ITEMS.find((item) => (item.href === '/' ? path === '/' : path.startsWith(item.href))) ||
+    NAV_ITEMS[0]
+
+  const whatsappVipUrl = `https://wa.me/94719845166?text=${encodeURIComponent(
+    `Hello HESHAN OFC! 👑 I want to upgrade my account (${
+      user?.email || 'Guest User'
+    }) to VIP Premium on app.heshanofc.site (Interested in: ${vipFeatureName}).`
+  )}`
+
+  const whatsappDevUrl = `https://wa.me/94719845166?text=${encodeURIComponent(
+    'Hello HESHAN OFC Developer! I am contacting from app.heshanofc.site.'
+  )}`
 
   return (
     <>
       <style>{`
         @keyframes navMenuSpring {
-          0% {
-            opacity: 0;
-            transform: translateX(-50%) translateY(-14px) scale(0.92);
-            filter: blur(6px);
-          }
-          65% {
-            opacity: 1;
-            transform: translateX(-50%) translateY(2px) scale(1.01);
-            filter: blur(0px);
-          }
-          100% {
-            opacity: 1;
-            transform: translateX(-50%) translateY(0) scale(1);
-            filter: blur(0px);
-          }
+          0% { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(0.92); filter: blur(6px); }
+          65% { opacity: 1; transform: translateX(-50%) translateY(2px) scale(1.01); filter: blur(0px); }
+          100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); filter: blur(0px); }
         }
-
         @keyframes navItemSlide {
-          0% {
-            opacity: 0;
-            transform: translateY(-8px) scale(0.96);
-          }
-          100% {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-          }
+          0% { opacity: 0; transform: translateY(-8px) scale(0.96); }
+          100% { opacity: 1; transform: translateY(0) scale(1); }
         }
-
         @keyframes userDropSpring {
-          0% {
-            opacity: 0;
-            transform: translateY(-10px) scale(0.94);
-          }
-          100% {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-          }
+          0% { opacity: 0; transform: translateY(-10px) scale(0.94); }
+          100% { opacity: 1; transform: translateY(0) scale(1); }
         }
-
-        @keyframes iconFloat {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(2px); }
-        }
-
-        @keyframes iconPulse {
-          0%, 100% { transform: scale(1); }
-          50% { transform: scale(1.12); }
-        }
-
-        .heshan-nav-drop {
-          animation: navMenuSpring 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-          transform-origin: top center;
-        }
-
-        .heshan-nav-item-anim {
-          opacity: 0;
-          animation: navItemSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-
-        .heshan-user-drop {
-          animation: userDropSpring 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-          transform-origin: top right;
-        }
-
-        .heshan-icon-bounce {
-          animation: iconFloat 1.8s ease-in-out infinite;
-        }
-
-        .heshan-icon-wave,
-        .heshan-icon-pulse {
-          animation: iconPulse 2.2s ease-in-out infinite;
-        }
-
-        .heshan-mode-btn:active {
-          transform: scale(0.96);
-        }
-
-        .heshan-nav-opt {
-          transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-                      background 0.2s ease,
-                      border-color 0.2s ease,
-                      box-shadow 0.2s ease !important;
-        }
-
-        .heshan-nav-opt:hover {
-          transform: translateX(3px);
-          background: rgba(255, 255, 255, 0.06) !important;
-        }
-
-        .heshan-nav-opt:active {
-          transform: scale(0.98);
-        }
+        @keyframes iconFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(2px); } }
+        @keyframes iconPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+        .heshan-nav-drop { animation: navMenuSpring 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards; transform-origin: top center; }
+        .heshan-nav-item-anim { opacity: 0; animation: navItemSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .heshan-user-drop { animation: userDropSpring 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards; transform-origin: top right; }
+        .heshan-icon-bounce { animation: iconFloat 1.8s ease-in-out infinite; }
+        .heshan-icon-wave, .heshan-icon-pulse { animation: iconPulse 2.2s ease-in-out infinite; }
+        .heshan-nav-opt { transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, border-color 0.2s ease !important; }
+        .heshan-nav-opt:hover { transform: translateX(3px); background: rgba(255, 255, 255, 0.06) !important; }
       `}</style>
 
       <nav
         style={{
-          position: 'relative',
+          position: 'sticky',
+          top: 0,
           zIndex: 100,
           display: 'flex',
           alignItems: 'center',
@@ -389,21 +265,47 @@ export default function Nav() {
           flexWrap: 'nowrap',
         }}
       >
-        <Link
-          href="/"
-          className="logo"
-          style={{
-            whiteSpace: 'nowrap',
-            fontSize: 15,
-            fontWeight: 800,
-            letterSpacing: '-0.3px',
-            flexShrink: 0,
-          }}
-        >
-          HESHAN <b>OFC</b>
-        </Link>
+        {/* Left: 3-Lines Hamburger Menu + Logo */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <button
+            type="button"
+            aria-label="Open Menu"
+            onClick={() => setDrawerOpen(true)}
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 11,
+              background: 'rgba(255, 255, 255, 0.06)',
+              border: '1px solid rgba(255, 255, 255, 0.12)',
+              color: '#f8fafc',
+              display: 'grid',
+              placeItems: 'center',
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="17" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
 
-        {/* Premium Animated Vector Mode Selector */}
+          <Link
+            href="/"
+            className="logo"
+            style={{
+              whiteSpace: 'nowrap',
+              fontSize: 15,
+              fontWeight: 800,
+              letterSpacing: '-0.3px',
+            }}
+          >
+            HESHAN <b>OFC</b>
+          </Link>
+        </div>
+
+        {/* Center: Mode Selector */}
         <div ref={navDropRef} style={{ position: 'relative', flexShrink: 0 }}>
           <button
             type="button"
@@ -412,16 +314,15 @@ export default function Nav() {
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 7,
-              padding: '6px 13px',
+              gap: 6,
+              padding: '6px 12px',
               borderRadius: 999,
               border: navDropOpen
                 ? '1px solid rgba(239, 68, 68, 0.8)'
                 : '1px solid rgba(239, 68, 68, 0.42)',
-              background:
-                'linear-gradient(135deg, rgba(239, 68, 68, 0.22), rgba(15, 23, 42, 0.94))',
+              background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.22), rgba(15, 23, 42, 0.94))',
               color: '#fff',
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: 700,
               cursor: 'pointer',
               boxShadow: navDropOpen
@@ -431,21 +332,13 @@ export default function Nav() {
               whiteSpace: 'nowrap',
             }}
           >
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#f87171',
-                filter: 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.65))',
-              }}
-            >
-              <ModeIcon mode={currentItem.key} size={15} active />
+            <span style={{ display: 'inline-flex', color: '#f87171' }}>
+              <ModeIcon mode={currentItem.key} size={14} active />
             </span>
             <span>{currentItem.label}</span>
             <svg
-              width="12"
-              height="12"
+              width="11"
+              height="11"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -470,13 +363,11 @@ export default function Nav() {
                 left: '50%',
                 top: 'calc(100% + 10px)',
                 width: 266,
-                background:
-                  'linear-gradient(180deg, rgba(13, 18, 34, 0.98), rgba(7, 10, 20, 0.99))',
+                background: 'linear-gradient(180deg, rgba(13, 18, 34, 0.98), rgba(7, 10, 20, 0.99))',
                 border: '1px solid rgba(239, 68, 68, 0.38)',
                 borderRadius: 20,
                 padding: 9,
-                boxShadow:
-                  '0 24px 60px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(255,255,255,0.04) inset',
+                boxShadow: '0 24px 60px rgba(0, 0, 0, 0.92)',
                 backdropFilter: 'blur(24px)',
                 zIndex: 999,
                 display: 'flex',
@@ -498,20 +389,11 @@ export default function Nav() {
                 }}
               >
                 <span>Select Mode</span>
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: '50%',
-                    background: '#ef4444',
-                    boxShadow: '0 0 8px #ef4444',
-                  }}
-                />
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#ef4444', boxShadow: '0 0 8px #ef4444' }} />
               </div>
 
               {NAV_ITEMS.map((item, index) => {
-                const active =
-                  item.href === '/' ? path === '/' : path.startsWith(item.href)
+                const active = item.href === '/' ? path === '/' : path.startsWith(item.href)
                 return (
                   <Link
                     key={item.href}
@@ -532,9 +414,6 @@ export default function Nav() {
                       border: active
                         ? '1px solid rgba(239, 68, 68, 0.55)'
                         : '1px solid rgba(255, 255, 255, 0.06)',
-                      boxShadow: active
-                        ? '0 8px 20px rgba(239, 68, 68, 0.16)'
-                        : 'none',
                     }}
                   >
                     <div
@@ -545,13 +424,7 @@ export default function Nav() {
                         background: active
                           ? 'linear-gradient(135deg, #ef4444, #b91c1c)'
                           : 'rgba(255, 255, 255, 0.06)',
-                        border: active
-                          ? '1px solid rgba(255, 255, 255, 0.22)'
-                          : '1px solid rgba(255, 255, 255, 0.08)',
                         color: active ? '#ffffff' : item.accent,
-                        boxShadow: active
-                          ? '0 0 16px rgba(239, 68, 68, 0.5)'
-                          : 'none',
                         display: 'grid',
                         placeItems: 'center',
                         flexShrink: 0,
@@ -561,65 +434,22 @@ export default function Nav() {
                     </div>
 
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 4,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: 13,
-                            fontWeight: 700,
-                            color: '#fff',
-                          }}
-                        >
-                          {item.label}
-                        </span>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{item.label}</span>
                         <span
                           style={{
                             fontSize: 9,
                             fontWeight: 800,
                             padding: '2px 6px',
                             borderRadius: 6,
-                            letterSpacing: '0.04em',
-                            background:
-                              item.badge === '24H'
-                                ? 'rgba(16, 185, 129, 0.18)'
-                                : item.badge === 'HD' || item.badge === 'AI'
-                                ? 'rgba(56, 189, 248, 0.18)'
-                                : item.badge === 'SUB'
-                                ? 'rgba(245, 158, 11, 0.18)'
-                                : item.badge === '4K'
-                                ? 'rgba(168, 85, 247, 0.2)'
-                                : 'rgba(239, 68, 68, 0.2)',
-                            color:
-                              item.badge === '24H'
-                                ? '#34d399'
-                                : item.badge === 'HD' || item.badge === 'AI'
-                                ? '#38bdf8'
-                                : item.badge === 'SUB'
-                                ? '#fbbf24'
-                                : item.badge === '4K'
-                                ? '#d8b4fe'
-                                : '#f87171',
+                            background: 'rgba(239, 68, 68, 0.2)',
+                            color: '#f87171',
                           }}
                         >
                           {item.badge}
                         </span>
                       </div>
-                      <div
-                        style={{
-                          fontSize: 10.5,
-                          color: '#94a3b8',
-                          marginTop: 2,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
+                      <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {item.desc}
                       </div>
                     </div>
@@ -630,7 +460,7 @@ export default function Nav() {
           )}
         </div>
 
-        {/* User Profile / Sign In */}
+        {/* Right: User Profile / Sign In */}
         {user ? (
           <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
             <button
@@ -639,12 +469,8 @@ export default function Nav() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 5,
-                background: isOwner
-                  ? 'rgba(250, 204, 21, 0.14)'
-                  : 'rgba(255, 255, 255, 0.07)',
-                border: isOwner
-                  ? '1px solid rgba(250, 204, 21, 0.42)'
-                  : '1px solid rgba(255, 255, 255, 0.14)',
+                background: isOwner || isPremium ? 'rgba(250, 204, 21, 0.14)' : 'rgba(255, 255, 255, 0.07)',
+                border: isOwner || isPremium ? '1px solid rgba(250, 204, 21, 0.42)' : '1px solid rgba(255, 255, 255, 0.14)',
                 color: '#f8fafc',
                 padding: '5px 10px',
                 borderRadius: 999,
@@ -654,23 +480,8 @@ export default function Nav() {
                 cursor: 'pointer',
               }}
             >
-              {isOwner ? <CrownIcon size={13} /> : <UserIcon size={13} />}
+              {isOwner || isPremium ? <CrownIcon size={13} /> : <UserIcon size={13} />}
               <span>{user.name.split(' ')[0]}</span>
-              <svg
-                width="10"
-                height="10"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.6"
-                style={{
-                  opacity: 0.75,
-                  transform: menuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.2s ease',
-                }}
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
             </button>
 
             {menuOpen && (
@@ -680,7 +491,7 @@ export default function Nav() {
                   position: 'absolute',
                   right: 0,
                   top: 'calc(100% + 8px)',
-                  minWidth: 210,
+                  minWidth: 220,
                   background: '#0f172a',
                   border: '1px solid rgba(255, 255, 255, 0.12)',
                   borderRadius: 16,
@@ -689,59 +500,53 @@ export default function Nav() {
                   zIndex: 999,
                 }}
               >
-                <div
-                  style={{
-                    padding: '4px 8px 8px',
-                    borderBottom: '1px solid rgba(255,255,255,0.08)',
-                    marginBottom: 6,
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 6,
-                    }}
-                  >
-                    <span
-                      style={{ fontSize: 12.5, fontWeight: 700, color: '#fff' }}
-                    >
-                      {user.name}
-                    </span>
+                <div style={{ padding: '4px 8px 8px', borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 700, color: '#fff' }}>{user.name}</span>
                     <span
                       style={{
                         fontSize: 9.5,
                         fontWeight: 700,
                         padding: '2px 6px',
                         borderRadius: 999,
-                        background: isOwner
-                          ? 'rgba(250, 204, 21, 0.18)'
-                          : isPremium
-                          ? 'rgba(56, 189, 248, 0.18)'
-                          : 'rgba(148, 163, 184, 0.15)',
-                        color: isOwner
-                          ? '#facc15'
-                          : isPremium
-                          ? '#38bdf8'
-                          : '#94a3b8',
+                        background: isOwner ? 'rgba(250, 204, 21, 0.18)' : isPremium ? 'rgba(56, 189, 248, 0.18)' : 'rgba(148, 163, 184, 0.15)',
+                        color: isOwner ? '#facc15' : isPremium ? '#38bdf8' : '#94a3b8',
                       }}
                     >
-                      {isOwner ? 'OWNER' : isPremium ? 'PREMIUM' : 'NORMAL'}
+                      {isOwner ? 'OWNER' : isPremium ? 'VIP PRO' : 'NORMAL'}
                     </span>
                   </div>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      color: '#94a3b8',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      marginTop: 2,
-                    }}
-                  >
+                  <div style={{ fontSize: 11, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }}>
                     {user.email}
                   </div>
                 </div>
+
+                {!isPremium && (
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false)
+                      setVipModalOpen(true)
+                    }}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      background: 'linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(245, 158, 11, 0.12))',
+                      border: '1px solid rgba(250, 204, 21, 0.45)',
+                      color: '#facc15',
+                      padding: '8px 10px',
+                      borderRadius: 10,
+                      fontSize: 12,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      marginBottom: 6,
+                    }}
+                  >
+                    <CrownIcon size={14} />
+                    <span>{t('upgradeVipCta')}</span>
+                  </button>
+                )}
 
                 {isOwner && (
                   <button
@@ -812,15 +617,334 @@ export default function Nav() {
         )}
       </nav>
 
-      <AuthModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onSuccess={(u) => setUser(u)}
-      />
+      {/* 3-LINES HAMBURGER DRAWER MENU */}
+      {drawerOpen && (
+        <>
+          <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)} />
+          <aside className="drawer-panel">
+            {/* Drawer Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 12, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: '#fff' }}>
+                  HESHAN <span style={{ color: '#ef4444' }}>OFC</span>
+                </div>
+                <div style={{ fontSize: 11, color: '#94a3b8' }}>{t('menuSubtitle')}</div>
+              </div>
+              <button
+                onClick={() => setDrawerOpen(false)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  background: 'rgba(255,255,255,0.08)',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  color: '#fff',
+                  cursor: 'pointer',
+                  fontWeight: 700,
+                }}
+              >
+                ✕
+              </button>
+            </div>
 
-      {isOwner && (
-        <AdminModal open={adminOpen} onClose={() => setAdminOpen(false)} />
+            {/* VIP Banner inside Menu */}
+            {!isPremium && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false)
+                  setVipModalOpen(true)
+                }}
+                className="vip-gold-card"
+                style={{
+                  width: '100%',
+                  padding: '13px 14px',
+                  borderRadius: 16,
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  color: '#fff',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13.5, fontWeight: 800, color: '#facc15' }}>
+                  <CrownIcon size={16} />
+                  <span>{t('upgradeVipCta')}</span>
+                </div>
+                <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 4 }}>
+                  4K Ultra HD • 320kbps Audio • Zero Ads • Priority Proxy
+                </div>
+              </button>
+            )}
+
+            {/* SETTINGS SECTION */}
+            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 16, padding: 12 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
+                ⚙️ {t('settings')}
+              </div>
+
+              {/* Language Switcher */}
+              <div style={{ marginBottom: 12 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#e2e8f0', marginBottom: 6 }}>
+                  🌐 {t('language')}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                  {(
+                    [
+                      { code: 'en', label: 'English' },
+                      { code: 'si', label: 'සිංහල' },
+                      { code: 'ar', label: 'العربية' },
+                    ] as { code: LangCode; label: string }[]
+                  ).map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      onClick={() => setLang(item.code)}
+                      style={{
+                        padding: '7px 6px',
+                        borderRadius: 10,
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border: lang === item.code ? '1px solid #ef4444' : '1px solid rgba(255,255,255,0.1)',
+                        background: lang === item.code ? 'rgba(239, 68, 68, 0.22)' : 'rgba(15, 23, 42, 0.7)',
+                        color: lang === item.code ? '#fff' : '#94a3b8',
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Smooth Animations Toggle */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>✨ {t('animations')}</span>
+                <button
+                  type="button"
+                  onClick={() => setAnimationsOn(!animationsOn)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    border: 'none',
+                    background: animationsOn ? '#10b981' : 'rgba(255,255,255,0.12)',
+                    color: '#fff',
+                  }}
+                >
+                  {animationsOn ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              {/* Data Saver Toggle */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>⚡ {t('dataSaver')}</span>
+                <button
+                  type="button"
+                  onClick={() => setDataSaver(!dataSaver)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    border: 'none',
+                    background: dataSaver ? '#38bdf8' : 'rgba(255,255,255,0.12)',
+                    color: '#fff',
+                  }}
+                >
+                  {dataSaver ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            </div>
+
+            {/* MENU LINKS: Contact, Privacy, Policy */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false)
+                  setInfoSheet('contact')
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  background: 'rgba(16, 185, 129, 0.1)',
+                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                  color: '#ecfdf5',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <span>📞 {t('contactDev')}</span>
+                <span style={{ fontSize: 11, color: '#34d399' }}>+94 71 984 5166 →</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false)
+                  setInfoSheet('privacy')
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  background: 'rgba(255, 255, 255, 0.04)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  color: '#f1f5f9',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <span>🛡️ {t('privacyPolicy')}</span>
+                <span style={{ color: '#64748b' }}>→</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false)
+                  setInfoSheet('terms')
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  background: 'rgba(255, 255, 255, 0.04)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  color: '#f1f5f9',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <span>📜 {t('termsPolicy')}</span>
+                <span style={{ color: '#64748b' }}>→</span>
+              </button>
+            </div>
+
+            <div style={{ marginTop: 'auto', textAlign: 'center', fontSize: 11, color: '#64748b', paddingTop: 12 }}>
+              Verified Official Domain: <strong style={{ color: '#94a3b8' }}>app.heshanofc.site</strong>
+            </div>
+          </aside>
+        </>
       )}
+
+      {/* VIP PREMIUM UPGRADE MODAL */}
+      {vipModalOpen && (
+        <div className="pro-modal-box" onClick={() => setVipModalOpen(false)}>
+          <div className="pro-modal-card vip-gold-card" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(250, 204, 21, 0.2)', color: '#facc15', padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 800 }}>
+                <CrownIcon size={14} /> HESHAN OFC VIP
+              </span>
+              <button onClick={() => setVipModalOpen(false)} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: '#fff', width: 28, height: 28, borderRadius: 8, cursor: 'pointer' }}>
+                ✕
+              </button>
+            </div>
+
+            <h3 style={{ fontSize: 20, fontWeight: 800, color: '#fff', marginBottom: 6 }}>{t('vipModalTitle')}</h3>
+            <p style={{ fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.55, marginBottom: 14 }}>{t('vipModalSub')}</p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+              {[
+                '🎬 4K 60fps Ultra HD Video Downloads',
+                '🎵 320kbps Studio Lossless Audio & Spotify',
+                '✨ Unlimited HESHAN AI Chat & 4K Photo Enhancer',
+                '⚡ Zero Ads, Unlimited Daily Quota & Priority Servers',
+                '👑 Verified Golden Crown Profile Badge',
+              ].map((perk) => (
+                <div key={perk} style={{ fontSize: 12.5, fontWeight: 600, color: '#f8fafc', background: 'rgba(0,0,0,0.35)', padding: '9px 12px', borderRadius: 12, border: '1px solid rgba(250, 204, 21, 0.2)' }}>
+                  {perk}
+                </div>
+              ))}
+            </div>
+
+            <a
+              href={whatsappVipUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn"
+              style={{
+                width: '100%',
+                background: 'linear-gradient(135deg, #facc15, #f59e0b)',
+                color: '#090d16',
+                fontWeight: 800,
+                boxShadow: '0 8px 25px rgba(250, 204, 21, 0.4)',
+              }}
+            >
+              👑 {t('vipWhatsappBtn')}
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* CONTACT / PRIVACY / TERMS MODALS */}
+      {infoSheet && (
+        <div className="pro-modal-box" onClick={() => setInfoSheet(null)}>
+          <div className="pro-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ fontSize: 17, fontWeight: 800, color: '#fff' }}>
+                {infoSheet === 'contact' && `📞 ${t('devModalTitle')}`}
+                {infoSheet === 'privacy' && `🛡️ ${t('privacyPolicy')}`}
+                {infoSheet === 'terms' && `📜 ${t('termsPolicy')}`}
+              </h3>
+              <button onClick={() => setInfoSheet(null)} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: '#fff', width: 28, height: 28, borderRadius: 8, cursor: 'pointer' }}>
+                ✕
+              </button>
+            </div>
+
+            {infoSheet === 'contact' && (
+              <div>
+                <p style={{ fontSize: 13, color: '#cbd5e1', lineHeight: 1.6, marginBottom: 14 }}>{t('devModalSub')}</p>
+                <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: 12, marginBottom: 14, fontSize: 12.5, color: '#e2e8f0' }}>
+                  <div><strong>Developer:</strong> HESHAN OFC (Dinidu Heshan)</div>
+                  <div style={{ marginTop: 4 }}><strong>Official Domain:</strong> app.heshanofc.site</div>
+                  <div style={{ marginTop: 4 }}><strong>WhatsApp Hotline:</strong> +94 71 984 5166</div>
+                </div>
+                <a
+                  href={whatsappDevUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn"
+                  style={{ width: '100%', background: 'linear-gradient(135deg, #10b981, #059669)' }}
+                >
+                  {t('chatWhatsapp')}
+                </a>
+              </div>
+            )}
+
+            {infoSheet === 'privacy' && (
+              <div style={{ fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.65, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <p><strong>1. Zero-Log Media Processing:</strong> app.heshanofc.site processes media links via encrypted proxy streams. We never sell or permanently store your personal download history.</p>
+                <p><strong>2. Auto-Delete Community Rooms:</strong> All messages in Community Chat automatically self-destruct after 24 hours to guarantee maximum user privacy.</p>
+                <p><strong>3. Account & Security:</strong> Authentication tokens are encrypted. You may request complete account deletion anytime via our official developer support (+94 71 984 5166).</p>
+              </div>
+            )}
+
+            {infoSheet === 'terms' && (
+              <div style={{ fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.65, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <p><strong>1. Personal & Fair Use:</strong> HESHAN OFC is built for personal, educational, and authorized content backup purposes. Users must respect the copyright laws of their respective countries.</p>
+                <p><strong>2. VIP Membership Policy:</strong> VIP accounts receive priority bandwidth, zero advertisements, and 4K/AI tools. Sharing VIP credentials publicly may result in automatic suspension.</p>
+                <p><strong>3. DMCA & Takedowns:</strong> We do not host copyrighted video files on our servers; media is fetched directly from public CDNs upon user request.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <AuthModal open={modalOpen} onClose={() => setModalOpen(false)} onSuccess={(u) => setUser(u)} />
+      {isOwner && <AdminModal open={adminOpen} onClose={() => setAdminOpen(false)} />}
     </>
   )
 }
