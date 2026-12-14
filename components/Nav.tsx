@@ -158,6 +158,8 @@ export default function Nav() {
     t,
     animationsOn,
     setAnimationsOn,
+    snowOn,
+    setSnowOn,
     dataSaver,
     setDataSaver,
     vipModalOpen,
@@ -265,45 +267,20 @@ export default function Nav() {
           flexWrap: 'nowrap',
         }}
       >
-        {/* Left: 3-Lines Hamburger Menu + Logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <button
-            type="button"
-            aria-label="Open Menu"
-            onClick={() => setDrawerOpen(true)}
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 11,
-              background: 'rgba(255, 255, 255, 0.06)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              color: '#f8fafc',
-              display: 'grid',
-              placeItems: 'center',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-            }}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="12" x2="17" y2="12" />
-              <line x1="3" y1="18" x2="21" y2="18" />
-            </svg>
-          </button>
-
-          <Link
-            href="/"
-            className="logo"
-            style={{
-              whiteSpace: 'nowrap',
-              fontSize: 15,
-              fontWeight: 800,
-              letterSpacing: '-0.3px',
-            }}
-          >
-            HESHAN <b>OFC</b>
-          </Link>
-        </div>
+        {/* Left: Brand Logo */}
+        <Link
+          href="/"
+          className="logo"
+          style={{
+            whiteSpace: 'nowrap',
+            fontSize: 15,
+            fontWeight: 800,
+            letterSpacing: '-0.3px',
+            flexShrink: 0,
+          }}
+        >
+          HESHAN <b>OFC</b>
+        </Link>
 
         {/* Center: Mode Selector */}
         <div ref={navDropRef} style={{ position: 'relative', flexShrink: 0 }}>
@@ -460,168 +437,196 @@ export default function Nav() {
           )}
         </div>
 
-        {/* Right: User Profile / Sign In */}
-        {user ? (
-          <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
+        {/* Right: User Profile / Sign In + 3-Lines Menu at Far Right */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          {user ? (
+            <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
+              <button
+                onClick={() => setMenuOpen((v) => !v)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  background: isOwner || isPremium ? 'rgba(250, 204, 21, 0.14)' : 'rgba(255, 255, 255, 0.07)',
+                  border: isOwner || isPremium ? '1px solid rgba(250, 204, 21, 0.42)' : '1px solid rgba(255, 255, 255, 0.14)',
+                  color: '#f8fafc',
+                  padding: '6px 10px',
+                  borderRadius: 999,
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                }}
+              >
+                {isOwner || isPremium ? <CrownIcon size={13} /> : <UserIcon size={13} />}
+                <span>{user.name.split(' ')[0]}</span>
+              </button>
+
+              {menuOpen && (
+                <div
+                  className="heshan-user-drop"
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: 'calc(100% + 8px)',
+                    minWidth: 220,
+                    background: '#0f172a',
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    borderRadius: 16,
+                    padding: 10,
+                    boxShadow: '0 16px 40px rgba(0,0,0,0.75)',
+                    zIndex: 999,
+                  }}
+                >
+                  <div style={{ padding: '4px 8px 8px', borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <span style={{ fontSize: 12.5, fontWeight: 700, color: '#fff' }}>{user.name}</span>
+                      <span
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: 700,
+                          padding: '2px 6px',
+                          borderRadius: 999,
+                          background: isOwner ? 'rgba(250, 204, 21, 0.18)' : isPremium ? 'rgba(56, 189, 248, 0.18)' : 'rgba(148, 163, 184, 0.15)',
+                          color: isOwner ? '#facc15' : isPremium ? '#38bdf8' : '#94a3b8',
+                        }}
+                      >
+                        {isOwner ? 'OWNER' : isPremium ? 'VIP PRO' : 'NORMAL'}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }}>
+                      {user.email}
+                    </div>
+                  </div>
+
+                  {!isPremium && (
+                    <button
+                      onClick={() => {
+                        setMenuOpen(false)
+                        setVipModalOpen(true)
+                      }}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        background: 'linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(245, 158, 11, 0.12))',
+                        border: '1px solid rgba(250, 204, 21, 0.45)',
+                        color: '#facc15',
+                        padding: '8px 10px',
+                        borderRadius: 10,
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        marginBottom: 6,
+                      }}
+                    >
+                      <CrownIcon size={14} />
+                      <span>{t('upgradeVipCta')}</span>
+                    </button>
+                  )}
+
+                  {isOwner && (
+                    <button
+                      onClick={() => {
+                        setMenuOpen(false)
+                        setAdminOpen(true)
+                      }}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        background: 'rgba(250, 204, 21, 0.14)',
+                        border: '1px solid rgba(250, 204, 21, 0.3)',
+                        color: '#facc15',
+                        padding: '8px 10px',
+                        borderRadius: 10,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        marginBottom: 6,
+                      }}
+                    >
+                      <CrownIcon size={14} />
+                      <span>Owner Admin Panel</span>
+                    </button>
+                  )}
+
+                  <button
+                    onClick={logout}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      background: 'rgba(239, 68, 68, 0.12)',
+                      border: 'none',
+                      color: '#fca5a5',
+                      padding: '8px 10px',
+                      borderRadius: 10,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
             <button
-              onClick={() => setMenuOpen((v) => !v)}
+              onClick={() => setModalOpen(true)}
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                background: isOwner || isPremium ? 'rgba(250, 204, 21, 0.14)' : 'rgba(255, 255, 255, 0.07)',
-                border: isOwner || isPremium ? '1px solid rgba(250, 204, 21, 0.42)' : '1px solid rgba(255, 255, 255, 0.14)',
-                color: '#f8fafc',
-                padding: '5px 10px',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+                background: 'linear-gradient(135deg, #2563eb, #38bdf8)',
+                border: 'none',
+                color: '#fff',
+                padding: '6px 11px',
                 borderRadius: 999,
                 fontSize: 11.5,
                 fontWeight: 700,
-                whiteSpace: 'nowrap',
                 cursor: 'pointer',
+                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
               }}
             >
-              {isOwner || isPremium ? <CrownIcon size={13} /> : <UserIcon size={13} />}
-              <span>{user.name.split(' ')[0]}</span>
+              Sign In
             </button>
+          )}
 
-            {menuOpen && (
-              <div
-                className="heshan-user-drop"
-                style={{
-                  position: 'absolute',
-                  right: 0,
-                  top: 'calc(100% + 8px)',
-                  minWidth: 220,
-                  background: '#0f172a',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  borderRadius: 16,
-                  padding: 10,
-                  boxShadow: '0 16px 40px rgba(0,0,0,0.75)',
-                  zIndex: 999,
-                }}
-              >
-                <div style={{ padding: '4px 8px 8px', borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: 6 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <span style={{ fontSize: 12.5, fontWeight: 700, color: '#fff' }}>{user.name}</span>
-                    <span
-                      style={{
-                        fontSize: 9.5,
-                        fontWeight: 700,
-                        padding: '2px 6px',
-                        borderRadius: 999,
-                        background: isOwner ? 'rgba(250, 204, 21, 0.18)' : isPremium ? 'rgba(56, 189, 248, 0.18)' : 'rgba(148, 163, 184, 0.15)',
-                        color: isOwner ? '#facc15' : isPremium ? '#38bdf8' : '#94a3b8',
-                      }}
-                    >
-                      {isOwner ? 'OWNER' : isPremium ? 'VIP PRO' : 'NORMAL'}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 11, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }}>
-                    {user.email}
-                  </div>
-                </div>
-
-                {!isPremium && (
-                  <button
-                    onClick={() => {
-                      setMenuOpen(false)
-                      setVipModalOpen(true)
-                    }}
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 7,
-                      background: 'linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(245, 158, 11, 0.12))',
-                      border: '1px solid rgba(250, 204, 21, 0.45)',
-                      color: '#facc15',
-                      padding: '8px 10px',
-                      borderRadius: 10,
-                      fontSize: 12,
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      marginBottom: 6,
-                    }}
-                  >
-                    <CrownIcon size={14} />
-                    <span>{t('upgradeVipCta')}</span>
-                  </button>
-                )}
-
-                {isOwner && (
-                  <button
-                    onClick={() => {
-                      setMenuOpen(false)
-                      setAdminOpen(true)
-                    }}
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 7,
-                      background: 'rgba(250, 204, 21, 0.14)',
-                      border: '1px solid rgba(250, 204, 21, 0.3)',
-                      color: '#facc15',
-                      padding: '8px 10px',
-                      borderRadius: 10,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      marginBottom: 6,
-                    }}
-                  >
-                    <CrownIcon size={14} />
-                    <span>Owner Admin Panel</span>
-                  </button>
-                )}
-
-                <button
-                  onClick={logout}
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    background: 'rgba(239, 68, 68, 0.12)',
-                    border: 'none',
-                    color: '#fca5a5',
-                    padding: '8px 10px',
-                    borderRadius: 10,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Sign Out
-                </button>
-              </div>
-            )}
-          </div>
-        ) : (
+          {/* 3-Lines Hamburger Menu Button at Far Right Corner */}
           <button
-            onClick={() => setModalOpen(true)}
+            type="button"
+            aria-label="Open Menu"
+            onClick={() => setDrawerOpen(true)}
             style={{
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-              background: 'linear-gradient(135deg, #2563eb, #38bdf8)',
-              border: 'none',
-              color: '#fff',
-              padding: '6px 11px',
-              borderRadius: 999,
-              fontSize: 11.5,
-              fontWeight: 700,
+              width: 36,
+              height: 36,
+              borderRadius: 11,
+              background: 'rgba(255, 255, 255, 0.06)',
+              border: '1px solid rgba(255, 255, 255, 0.12)',
+              color: '#f8fafc',
+              display: 'grid',
+              placeItems: 'center',
               cursor: 'pointer',
-              boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
+              transition: 'all 0.2s ease',
+              flexShrink: 0,
             }}
           >
-            Sign In
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="7" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
           </button>
-        )}
+        </div>
       </nav>
 
-      {/* 3-LINES HAMBURGER DRAWER MENU */}
+      {/* 3-LINES HAMBURGER DRAWER MENU (Opens from Right Side) */}
       {drawerOpen && (
         <>
           <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)} />
-          <aside className="drawer-panel">
+          <aside className="drawer-panel right-drawer">
             {/* Drawer Header */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 12, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
               <div>
@@ -733,6 +738,27 @@ export default function Nav() {
                   }}
                 >
                   {animationsOn ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              {/* Christmas Snowfall Toggle */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>❄️ {t('snowEffect')}</span>
+                <button
+                  type="button"
+                  onClick={() => setSnowOn(!snowOn)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    border: 'none',
+                    background: snowOn ? '#38bdf8' : 'rgba(255,255,255,0.12)',
+                    color: '#fff',
+                  }}
+                >
+                  {snowOn ? 'ON' : 'OFF'}
                 </button>
               </div>
 
