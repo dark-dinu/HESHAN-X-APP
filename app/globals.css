@@ -922,7 +922,7 @@ html[dir="rtl"] .vip-feat-item {
   box-shadow: 0 10px 25px rgba(250, 204, 21, 0.16);
 }
 
-/* ---------- Hamburger Slide Drawer ---------- */
+/* ---------- Hamburger Slide Drawer (Right Corner) ---------- */
 .drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -950,11 +950,13 @@ html[dir="rtl"] .vip-feat-item {
   animation: slideDrawerIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-html[dir="rtl"] .drawer-panel {
+.drawer-panel.right-drawer {
   left: auto;
   right: 0;
   border-right: none;
   border-left: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.9);
+  animation: slideDrawerRightIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes fadeInBackdrop {
@@ -964,6 +966,11 @@ html[dir="rtl"] .drawer-panel {
 
 @keyframes slideDrawerIn {
   from { opacity: 0; transform: translateX(-28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slideDrawerRightIn {
+  from { opacity: 0; transform: translateX(28px); }
   to { opacity: 1; transform: translateX(0); }
 }
 
@@ -1012,7 +1019,12 @@ html[dir="rtl"] .drawer-panel {
 
 html.reduce-anim *,
 html.reduce-anim *::before,
-html.reduce-anim *::after,
+html.reduce-anim *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
