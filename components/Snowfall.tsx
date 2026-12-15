@@ -1,96 +1,109 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useI18n } from './I18nProvider'
-
-type FlakeItem = {
-  id: number
-  left: number
-  size: number
-  duration: number
-  delay: number
-  opacity: number
-  drift: number
-}
 
 export default function Snowfall() {
   const { snowOn, dataSaver } = useI18n()
-  const [flakes, setFlakes] = useState<FlakeItem[]>([])
+  const containerRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 520
-    const count = isMobile ? 28 : 45
+    if (!snowOn || dataSaver) return
+    const container = containerRef.current
+    if (!container) return
 
-    const generated: FlakeItem[] = Array.from({ length: count }, (_, i) => ({
-      id: i,
-      left: Math.random() * 100,
-      size: 3 + Math.random() * 5,
-      duration: 7 + Math.random() * 9,
-      delay: -(Math.random() * 12),
-      opacity: 0.35 + Math.random() * 0.55,
-      drift: (Math.random() - 0.5) * 60,
-    }))
+    container.innerHTML = ''
+    const isMobile = window.innerWidth < 520
+    const count = isMobile ? 32 : 55
 
-    setFlakes(generated)
-  }, [])
+    type Flake = {
+      el: HTMLSpanElement
+      x: number
+      y: number
+      speedY: number
+      swayAmp: number
+      swaySpeed: number
+      phase: number
+    }
 
-  if (!snowOn || dataSaver || flakes.length === 0) return null
+    const flakes: Flake[] = []
+    const w = window.innerWidth
+    const h = window.innerHeight
+
+    for (let i = 0; i < count; i++) {
+      const el = document.createElement('span')
+      const size = 3 + Math.random() * 5.5
+      const opacity = 0.45 + Math.random() * 0.5
+
+      el.style.position = 'absolute'
+      el.style.top = '0px'
+      el.style.left = '0px'
+      el.style.width = `${size}px`
+      el.style.height = `${size}px`
+      el.style.borderRadius = '50%'
+      el.style.background = 'radial-gradient(circle, #ffffff 10%, rgba(224,242,254,0.85) 60%, rgba(255,255,255,0) 100%)'
+      el.style.boxShadow = '0 0 8px rgba(255, 255, 255, 0.8)'
+      el.style.opacity = String(opacity)
+      el.style.pointerEvents = 'none'
+      el.style.willChange = 'transform'
+
+      container.appendChild(el)
+
+      flakes.push({
+        el,
+        x: Math.random() * w,
+        y: Math.random() * h,
+        speedY: 0.7 + Math.random() * 1.4,
+        swayAmp: 12 + Math.random() * 25,
+        swaySpeed: 0.01 + Math.random() * 0.015,
+        phase: Math.random() * Math.PI * 2,
+      })
+    }
+
+    let rafId = 0
+    const tick = () => {
+      const curW = window.innerWidth
+      const curH = window.innerHeight
+
+      for (const f of flakes) {
+        f.y += f.speedY
+        f.phase += f.swaySpeed
+        const drawX = f.x + Math.sin(f.phase) * f.swayAmp
+
+        if (f.y > curH + 10) {
+          f.y = -10
+          f.x = Math.random() * curW
+        }
+
+        f.el.style.transform = `translate3d(${drawX.toFixed(1)}px, ${f.y.toFixed(1)}px, 0)`
+      }
+
+      rafId = requestAnimationFrame(tick)
+    }
+
+    rafId = requestAnimationFrame(tick)
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      if (container) container.innerHTML = ''
+    }
+  }, [snowOn, dataSaver])
+
+  if (!snowOn || dataSaver) return null
 
   return (
-    <>
-      <style>{`
-        @keyframes heshanSnowFall {
-          0% {
-            transform: translate3d(0, -15px, 0) scale(0.9);
-          }
-          50% {
-            transform: translate3d(var(--drift, 20px), 50vh, 0) scale(1.05);
-          }
-          100% {
-            transform: translate3d(calc(var(--drift, 20px) * -0.6), 105vh, 0) scale(0.95);
-          }
-        }
-        .heshan-snowflake {
-          position: fixed;
-          top: -12px;
-          border-radius: 50%;
-          background: radial-gradient(circle, #ffffff 0%, rgba(226, 241, 255, 0.85) 55%, rgba(255, 255, 255, 0) 100%);
-          box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
-          pointer-events: none;
-          will-change: transform;
-          animation-name: heshanSnowFall;
-          animation-timing-function: linear;
-          animation-iteration-count: infinite;
-        }
-      `}</style>
-
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 9990,
-          pointerEvents: 'none',
-          overflow: 'hidden',
-        }}
-      >
-        {flakes.map((f) => (
-          <span
-            key={f.id}
-            className="heshan-snowflake"
-            style={
-              {
-                left: `${f.left}%`,
-                width: `${f.size}px`,
-                height: `${f.size}px`,
-                opacity: f.opacity,
-                animationDuration: `${f.duration}s`,
-                animationDelay: `${f.delay}s`,
-                ['--drift' as any]: `${f.drift}px`,
-              } as React.CSSProperties
-            }
-          />
-        ))}
-      </div>
-    </>
+    <div
+      ref={containerRef}
+      aria-hidden="true"
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        width: '100vw',
+        height: '100vh',
+        zIndex: 9999,
+        pointerEvents: 'none',
+        overflow: 'hidden',
+      }}
+    />
   )
 }
