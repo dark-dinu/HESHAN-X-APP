@@ -7,6 +7,7 @@ import LiveStats from '@/components/LiveStats'
 import ChannelPromo from '@/components/ChannelPromo'
 import FullScreenAdModal from '@/components/FullScreenAdModal'
 import LimitShareModal from '@/components/LimitShareModal'
+import VipGiftModal from '@/components/VipGiftModal'
 import { useDownloader } from '@/hooks/useDownloader'
 import { useI18n } from '@/components/I18nProvider'
 import {
@@ -27,6 +28,7 @@ export default function HomePage() {
   const dl = useDownloader()
 
   const [tier, setTier] = useState<PlanTier>('guest')
+  const [userIdentifier, setUserIdentifier] = useState<string>('')
   const [quota, setQuota] = useState<QuotaState>(() => getQuotaState())
   const [showAd, setShowAd] = useState(false)
   const [showLimitModal, setShowLimitModal] = useState(false)
@@ -39,6 +41,9 @@ export default function HomePage() {
       if (!u) return false
       const email = String(u.email || '').toLowerCase()
       const name = String(u.name || '').toUpperCase()
+      const id = String(u._id || u.id || email || name)
+      if (id) setUserIdentifier(id)
+
       if (
         email === 'damiyamalinda@gmail.com' ||
         u.isOwner ||
@@ -286,13 +291,13 @@ export default function HomePage() {
         {dl.result && <ResultCard result={dl.result} icon={plat.icon} name={plat.name} />}
       </form>
 
-      {/* VIP PRO SHOWCASE (Tempts Normal Users to Unlock VIP without blocking normal downloads) */}
-      <div className="vip-gold-card fade" style={{ ['--i' as any]: 5, marginTop: 18, borderRadius: 22, padding: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 800, color: '#facc15', letterSpacing: '0.04em' }}>
-            <span>👑 {t('vipShowcaseTitle')}</span>
-          </div>
-          {tier !== 'premium' && (
+      {/* VIP PRO SHOWCASE: Only visible to Normal/Guest users; hides automatically once Premium is unlocked */}
+      {tier !== 'premium' && (
+        <div className="vip-gold-card fade" style={{ ['--i' as any]: 5, marginTop: 18, borderRadius: 22, padding: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 800, color: '#facc15', letterSpacing: '0.04em' }}>
+              <span>👑 {t('vipShowcaseTitle')}</span>
+            </div>
             <button
               type="button"
               onClick={() => openVipFor('VIP Pro Studio')}
@@ -309,42 +314,38 @@ export default function HomePage() {
             >
               {t('unlockVip')}
             </button>
-          )}
-        </div>
+          </div>
 
-        <div className="vip-feature-grid">
-          {vipShowcase.map((item) => (
-            <button
-              key={item.title}
-              type="button"
-              className="vip-feat-item"
-              onClick={() => {
-                if (tier !== 'premium') {
-                  openVipFor(item.title)
-                }
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ fontSize: 18 }}>{item.icon}</span>
-                <span
-                  style={{
-                    fontSize: 9.5,
-                    fontWeight: 800,
-                    padding: '2px 7px',
-                    borderRadius: 999,
-                    background: tier === 'premium' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(250, 204, 21, 0.18)',
-                    color: tier === 'premium' ? '#34d399' : '#facc15',
-                  }}
-                >
-                  {tier === 'premium' ? 'UNLOCKED ✓' : `🔒 ${t('vipBadge')}`}
-                </span>
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', marginBottom: 2 }}>{item.title}</div>
-              <div style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.4 }}>{item.desc}</div>
-            </button>
-          ))}
+          <div className="vip-feature-grid">
+            {vipShowcase.map((item) => (
+              <button
+                key={item.title}
+                type="button"
+                className="vip-feat-item"
+                onClick={() => openVipFor(item.title)}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <span style={{ fontSize: 18 }}>{item.icon}</span>
+                  <span
+                    style={{
+                      fontSize: 9.5,
+                      fontWeight: 800,
+                      padding: '2px 7px',
+                      borderRadius: 999,
+                      background: 'rgba(250, 204, 21, 0.18)',
+                      color: '#facc15',
+                    }}
+                  >
+                    🔒 {t('vipBadge')}
+                  </span>
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', marginBottom: 2 }}>{item.title}</div>
+                <div style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.4 }}>{item.desc}</div>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <LiveStats />
 
@@ -359,6 +360,9 @@ export default function HomePage() {
         onClose={() => setShowLimitModal(false)}
         onQuotaUpdate={(next) => setQuota(next)}
       />
+
+      {/* Gift Box Celebration Animation when Premium is Unlocked */}
+      <VipGiftModal isPremium={tier === 'premium'} userKey={userIdentifier} />
     </>
   )
 }
