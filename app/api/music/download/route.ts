@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
+import yts from 'yt-search'
 
-const API_KEY = 'chama_api_9c55e3c6d014abbdf65054f9046a920b'
+const API_KEY = process.env.CHAMINDU_API_KEY || 'chama_api_9c55e3c6d014abbdf65054f9046a920b'
 const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125.0.0.0 Mobile Safari/537.36'
 
 function normalizeSpotifyUrl(input: string): string {
@@ -101,60 +102,20 @@ async function fetchYoutubeMp3(ytUrl: string, quality: string) {
   return { ok: Boolean(downloadUrl), payload, downloadUrl }
 }
 
-async function searchYoutubeAndGetMp3(query: string, quality: string) {
-  // Try Chamindu YouTube search endpoints if available, or fallback search
-  const searchEndpoints = [
-    `https://api.chamindu.site/api/v1/youtube/search?q=${encodeURIComponent(query)}&api_key=${API_KEY}`,
-    `https://api.chamindu.site/api/v1/search/youtube?q=${encodeURIComponent(query)}&api_key=${API_KEY}`,
-  ]
-
-  for (const ep of searchEndpoints) {
-    const sRes = await fetchJson(ep, 10000)
-    const list =
-      (Array.isArray(sRes.data?.result) && sRes.data.result) ||
-      (Array.isArray(sRes.data?.results) && sRes.data.results) ||
-      (Array.isArray(sRes.data?.data) && sRes.data.data) ||
-      (Array.isArray(sRes.data) && sRes.data) ||
-      []
-
-    const firstYt = list.find((item: any) => {
-      const u = String(item?.url || item?.link || '')
-      return isYoutubeUrl(u)
-    })
-
-    if (firstYt) {
-      const ytUrl = String(firstYt.url || firstYt.link)
-      const mp3Res = await fetchYoutubeMp3(ytUrl, quality)
-      if (mp3Res.ok) {
-        return {
-          ok: true,
-          downloadUrl: mp3Res.downloadUrl,
-          title: String(mp3Res.payload?.title || firstYt?.title || query),
-          artist: String(mp3Res.payload?.artist || firstYt?.author || ''),
-          thumbnail: String(mp3Res.payload?.thumbnail || firstYt?.thumbnail || ''),
-        }
-      }
-    }
-  }
-
-  // Direct YouTube HTML search fallback to extract first videoId
+async function searchYoutubeAndGetMp3(query: string, quality: string, excludeUrl = '') {
   try {
-    const htmlRes = await fetch(
-      `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
-      { headers: { 'User-Agent': UA }, cache: 'no-store' }
-    )
-    const html = await htmlRes.text()
-    const match = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/)
-    if (match?.[1]) {
-      const ytUrl = `https://www.youtube.com/watch?v=${match[1]}`
-      const mp3Res = await fetchYoutubeMp3(ytUrl, quality)
-      if (mp3Res.ok) {
+    const searchRes = await yts(query)
+    const videos = (searchRes?.videos || []).filter((v) => v.url && v.url !== excludeUrl).slice(0, 3)
+
+    for (const v of videos) {
+      const mp3Res = await fetchYoutubeMp3(v.url, quality)
+      if (mp3Res.ok && mp3Res.downloadUrl) {
         return {
           ok: true,
           downloadUrl: mp3Res.downloadUrl,
-          title: String(mp3Res.payload?.title || query),
-          artist: String(mp3Res.payload?.artist || ''),
-          thumbnail: String(mp3Res.payload?.thumbnail || `https://i.ytimg.com/vi/${match[1]}/hqdefault.jpg`),
+          title: String(mp3Res.payload?.title || v.title || query),
+          artist: String(mp3Res.payload?.artist || v.author?.name || ''),
+          thumbnail: String(mp3Res.payload?.thumbnail || v.thumbnail || ''),
         }
       }
     }
@@ -167,28 +128,51 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const rawUrl = String(searchParams.get('url') || '').trim()
   const titleHint = String(searchParams.get('title') || '').trim()
+  const artistHint = String(searchParams.get('artist') || '').trim()
   const quality = String(searchParams.get('quality') || '320kbps').trim()
 
   if (!rawUrl) {
     return NextResponse.json({ error: 'Track or video URL is required.' }, { status: 400 })
   }
 
-  // Case 1: Direct YouTube link -> use /api/v1/youtube/mp3
+  // Case 1: Direct YouTube link -> use /api/v1/youtube/mp3 with yt-search fallback
   if (isYoutubeUrl(rawUrl)) {
-    const ytRes = await fetchYoutubeMp3(rawUrl, quality)
-    if (!ytRes.ok) {
-      return NextResponse.json({ error: 'Unable to fetch 320kbps MP3 from this YouTube link.' }, { status: 404 })
+    let ytRes = await fetchYoutubeMp3(rawUrl, quality)
+    if (!ytRes.ok && quality !== '128kbps') {
+      ytRes = await fetchYoutubeMp3(rawUrl, '128kbps')
     }
-    const p = ytRes.payload || {}
-    return NextResponse.json({
-      title: String(p?.title || titleHint || 'YouTube Audio'),
-      artist: String(p?.artist || p?.author || ''),
-      thumbnail: String(p?.thumbnail || p?.image || ''),
-      downloadUrl: ytRes.downloadUrl,
-    })
+
+    if (ytRes.ok && ytRes.downloadUrl) {
+      const p = ytRes.payload || {}
+      return NextResponse.json({
+        title: String(p?.title || titleHint || 'YouTube Audio'),
+        artist: String(p?.artist || p?.author || artistHint || ''),
+        thumbnail: String(p?.thumbnail || p?.image || ''),
+        downloadUrl: ytRes.downloadUrl,
+      })
+    }
+
+    // Fallback: If a "- Topic" or restricted video failed, find clean Official Audio via yt-search
+    if (titleHint) {
+      const cleanQuery = `${titleHint} ${artistHint}`.replace(/-\s*Topic/gi, '').trim()
+      const alt = await searchYoutubeAndGetMp3(cleanQuery, quality, rawUrl)
+      if (alt.ok && alt.downloadUrl) {
+        return NextResponse.json({
+          title: titleHint,
+          artist: artistHint || alt.artist,
+          thumbnail: alt.thumbnail,
+          downloadUrl: alt.downloadUrl,
+        })
+      }
+    }
+
+    return NextResponse.json(
+      { error: 'Unable to load audio stream for this track. Please try another version.' },
+      { status: 404 }
+    )
   }
 
-  // Case 2: Spotify link -> try /spotify/track + /spotify/download, then auto-fallback to YouTube 320kbps MP3
+  // Case 2: Spotify link -> try /spotify/track + /spotify/download, then auto-fallback to yt-search + YouTube MP3
   const spotifyUrl = normalizeSpotifyUrl(rawUrl)
 
   const [trackMetaRes, dlRes] = await Promise.all([
@@ -206,7 +190,7 @@ export async function GET(req: Request) {
   const dlPayload = dlRes.data?.result || dlRes.data?.data || dlRes.data || {}
 
   const resolvedTitle = String(meta?.title || meta?.name || dlPayload?.title || titleHint || 'Spotify Track')
-  const resolvedArtist = String(meta?.artist || meta?.artists || dlPayload?.artist || '')
+  const resolvedArtist = String(meta?.artist || meta?.artists || dlPayload?.artist || artistHint || '')
   const resolvedThumb = String(meta?.thumbnail || meta?.image || meta?.cover || dlPayload?.thumbnail || '')
 
   const directMp3 = extractAudioUrl(dlPayload) || extractAudioUrl(meta)
@@ -219,7 +203,7 @@ export async function GET(req: Request) {
     })
   }
 
-  // Fallback: Resolve via YouTube 320kbps MP3 using the exact track title + artist
+  // Fallback: Resolve via yt-search + YouTube 320kbps MP3 using the exact track title + artist
   const searchQuery = [resolvedTitle !== 'Spotify Track' ? resolvedTitle : titleHint, resolvedArtist]
     .filter(Boolean)
     .join(' ')
