@@ -1,67 +1,59 @@
 import { NextResponse } from 'next/server'
 
-const API_KEY = 'chama_api_9c55e3c6d014abbdf65054f9046a920b'
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
-function formatNumericViews(num: number): string {
-  if (!Number.isFinite(num) || num <= 0) return ''
-  if (num >= 1_000_000_000) return `${(num / 1_000_000_000).toFixed(1)}B views`
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M views`
-  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}K views`
-  return `${num.toLocaleString()} views`
-}
+function extractYtInitialData(html: string): any {
+  const markers = ['var ytInitialData = ', 'window["ytInitialData"] = ', 'ytInitialData = ']
+  for (const marker of markers) {
+    const start = html.indexOf(marker)
+    if (start === -1) continue
+    const jsonStart = html.indexOf('{', start + marker.length)
+    if (jsonStart === -1) continue
 
-function cleanArtistFromTitle(title: string, rawArtist: any): string {
-  const a = String(rawArtist || '').trim()
-  if (a && a.toLowerCase() !== 'unknown' && a.toLowerCase() !== 'unknown artist') {
-    return a
-  }
-  if (title.includes(' - ')) {
-    const parts = title.split(' - ')
-    if (parts[0].length <= 32) return parts[0].trim()
-    if (parts[1]?.length <= 32) return parts[1].trim()
-  }
-  return 'HESHAN OFC Verified Audio'
-}
-
-// YouTube search HTML එකේ ytInitialData වලින් සැබෑ viewCountText ලබාගැනීම
-async function fetchRealYoutubeViews(title: string, artist: string): Promise<string> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 3500)
-  try {
-    const cleanArtist = artist === 'HESHAN OFC Verified Audio' ? '' : artist
-    const q = `${title} ${cleanArtist}`.trim()
-    const res = await fetch(
-      `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
-      {
-        headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' },
-        signal: controller.signal,
-        cache: 'no-store',
+    let depth = 0
+    let inStr = false
+    let escape = false
+    for (let i = jsonStart; i < html.length; i++) {
+      const ch = html[i]
+      if (inStr) {
+        if (escape) escape = false
+        else if (ch === '\\') escape = true
+        else if (ch === '"') inStr = false
+        continue
       }
-    )
-    if (!res.ok) return ''
-    const html = await res.text()
-
-    // 1. viewCountText simpleText (e.g. "1,649,926 views")
-    const simpleMatch = html.match(/"viewCountText":\{"simpleText":"([\d,]+)\s+views"\}/)
-    if (simpleMatch?.[1]) {
-      const numeric = Number(simpleMatch[1].replace(/,/g, ''))
-      return formatNumericViews(numeric) || `${simpleMatch[1]} views`
+      if (ch === '"') {
+        inStr = true
+        continue
+      }
+      if (ch === '{') depth++
+      else if (ch === '}') {
+        depth--
+        if (depth === 0) {
+          try {
+            return JSON.parse(html.slice(jsonStart, i + 1))
+          } catch {
+            break
+          }
+        }
+      }
     }
-
-    // 2. shortViewCountText (e.g. "4.8M views")
-    const shortMatch = html.match(/"shortViewCountText":\{"accessibility":\{"accessibilityData":\{"label":"([^"]+)"\}\}/)
-    if (shortMatch?.[1]) {
-      return shortMatch[1].trim()
-    }
-
-    return ''
-  } catch {
-    return ''
-  } finally {
-    clearTimeout(timer)
   }
+  return null
+}
+
+function collectVideoRenderers(node: any, out: any[] = []) {
+  if (!node || typeof node !== 'object' || out.length >= 16) return out
+  if (node.videoRenderer && node.videoRenderer.videoId) {
+    out.push(node.videoRenderer)
+    return out
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) collectVideoRenderers(item, out)
+  } else {
+    for (const val of Object.values(node)) collectVideoRenderers(val, out)
+  }
+  return out
 }
 
 export async function GET(req: Request) {
@@ -74,73 +66,69 @@ export async function GET(req: Request) {
 
   try {
     const res = await fetch(
-      `https://api.chamindu.site/api/v1/spotify/search?q=${encodeURIComponent(q)}&api_key=${API_KEY}`,
-      { cache: 'no-store' }
+      `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAQ%253D%253D`,
+      {
+        headers: {
+          'User-Agent': UA,
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        cache: 'no-store',
+      }
     )
-    const data = await res.json()
 
-    const rawList =
-      (Array.isArray(data?.result) && data.result) ||
-      (Array.isArray(data?.results) && data.results) ||
-      (Array.isArray(data?.data) && data.data) ||
-      (Array.isArray(data?.tracks) && data.tracks) ||
-      (Array.isArray(data) && data) ||
-      []
+    const html = await res.text()
+    const data = extractYtInitialData(html)
+    const renderers = collectVideoRenderers(data)
 
-    const baseTracks = rawList
-      .slice(0, 10)
-      .map((item: any, idx: number) => {
-        const title = String(item.title || item.name || 'Unknown Track')
-        const artist = cleanArtistFromTitle(
-          title,
-          item.artist || item.artists || item.artist_name || item.author || item.channel || item.subtitle
-        )
-        const rawViews = item.views || item.viewCount || item.plays
-        let apiViews = ''
-        if (typeof rawViews === 'number' && rawViews > 0) {
-          apiViews = formatNumericViews(rawViews)
-        } else if (typeof rawViews === 'string' && rawViews.trim()) {
-          apiViews = rawViews.includes('view') || rawViews.includes('play') ? rawViews.trim() : `${rawViews.trim()} plays`
-        }
+    const seen = new Set<string>()
+    const tracks = []
 
-        return {
-          id: String(item.id || item.url || item.link || idx),
-          title,
-          artist,
-          apiViews,
-          popularity: typeof item.popularity === 'number' ? item.popularity : 0,
-          duration: String(item.duration || item.time || '3:45'),
-          thumbnail: String(item.thumbnail || item.image || item.cover || ''),
-          url: String(item.url || item.link || item.spotify_url || ''),
-        }
+    for (const v of renderers) {
+      const id = String(v.videoId || '')
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+
+      const title =
+        v.title?.runs?.map((r: any) => r.text).join('') ||
+        v.title?.simpleText ||
+        'Unknown Track'
+
+      const rawArtist =
+        v.ownerText?.runs?.[0]?.text ||
+        v.longBylineText?.runs?.[0]?.text ||
+        'HESHAN OFC Audio'
+      const artist = rawArtist.replace(/-\s*Topic/gi, '').trim()
+
+      const duration =
+        v.lengthText?.simpleText ||
+        v.thumbnailOverlays?.[0]?.thumbnailOverlayTimeStatusRenderer?.text?.simpleText ||
+        '3:45'
+
+      // Skip long 1-hour mixes/podcasts (> 20 mins)
+      const parts = duration.split(':').map(Number)
+      if (parts.length === 3 || (parts.length === 2 && parts[0] > 20)) continue
+
+      const rawViews =
+        v.shortViewCountText?.simpleText ||
+        v.viewCountText?.simpleText ||
+        'Trending'
+
+      tracks.push({
+        id,
+        title,
+        artist,
+        views: rawViews,
+        duration,
+        thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+        url: `https://www.youtube.com/watch?v=${id}`,
       })
-      .filter((t: any) => t.url)
 
-    if (!baseTracks.length) {
-      return NextResponse.json({ error: 'No matching tracks found. Try another keyword.' }, { status: 404 })
+      if (tracks.length >= 12) break
     }
 
-    // සියලුම tracks වලට එකවර Real Views ගාන ලබාගැනීම
-    const tracks = await Promise.all(
-      baseTracks.map(async (t: any) => {
-        let views = t.apiViews
-        if (!views) {
-          views = await fetchRealYoutubeViews(t.title, t.artist)
-        }
-        if (!views && t.popularity > 0) {
-          views = `${t.popularity}% Popularity`
-        }
-        return {
-          id: t.id,
-          title: t.title,
-          artist: t.artist,
-          views: views || 'Spotify HD',
-          duration: t.duration,
-          thumbnail: t.thumbnail,
-          url: t.url,
-        }
-      })
-    )
+    if (!tracks.length) {
+      return NextResponse.json({ error: 'No matching tracks found. Try another keyword.' }, { status: 404 })
+    }
 
     return NextResponse.json({ tracks })
   } catch {
