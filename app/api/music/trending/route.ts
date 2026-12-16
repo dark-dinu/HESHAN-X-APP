@@ -4,7 +4,6 @@ import MusicTrend from '@/models/MusicTrend'
 
 const TrendModel = MusicTrend as any
 
-// වැඩිපුරම සර්ච් කරපු සහ අහපු සින්දු ලබාගැනීම (GET)
 export async function GET() {
   try {
     await connectDB()
@@ -19,7 +18,7 @@ export async function GET() {
       artist: item.artist,
       thumbnail: item.thumbnail,
       duration: item.duration,
-      views: `${(item.searchCount || 1) + (item.playCount || 0)} site plays`,
+      views: item.views || `${(item.searchCount || 1) + (item.playCount || 0)} site plays`,
       url: item.url,
       searchCount: item.searchCount || 1,
     }))
@@ -31,7 +30,6 @@ export async function GET() {
   }
 }
 
-// කෙනෙක් සින්දුවක් Search කළාම හෝ Play කළාම MongoDB එකේ Count එක වැඩි කිරීම (POST)
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
@@ -50,6 +48,7 @@ export async function POST(req: NextRequest) {
               artist: t.artist || 'HESHAN OFC Audio',
               thumbnail: t.thumbnail || '',
               duration: t.duration || '',
+              ...(t.views && t.views !== 'YouTube Audio' ? { views: t.views } : {}),
               url: t.url,
             },
             $inc: { searchCount: 1 },
@@ -69,6 +68,7 @@ export async function POST(req: NextRequest) {
             artist: track.artist || 'HESHAN OFC Audio',
             thumbnail: track.thumbnail || '',
             duration: track.duration || '',
+            ...(track.views && track.views !== 'YouTube Audio' ? { views: track.views } : {}),
             url: track.url,
           },
           $inc: { playCount: 1, searchCount: 1 },
