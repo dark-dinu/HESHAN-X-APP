@@ -3,6 +3,7 @@ import {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
   ReactElement,
+  ReactNode,
   memo,
   useCallback,
   useEffect,
