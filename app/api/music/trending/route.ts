@@ -1,23 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import * as mongoModule from '@/lib/mongodb'
+import { connectDB } from '@/lib/mongodb'
 import MusicTrend from '@/models/MusicTrend'
 
-async function ensureDb() {
-  const fn =
-    (mongoModule as any).default ||
-    (mongoModule as any).connectDB ||
-    (mongoModule as any).dbConnect ||
-    (mongoModule as any).connectToDatabase
-  if (typeof fn === 'function') {
-    await fn()
-  }
-}
+const TrendModel = MusicTrend as any
 
 // වැඩිපුරම සර්ච් කරපු සහ අහපු සින්දු ලබාගැනීම (GET)
 export async function GET() {
   try {
-    await ensureDb()
-    const topTracks = await MusicTrend.find({})
+    await connectDB()
+    const topTracks = await TrendModel.find({})
       .sort({ searchCount: -1, playCount: -1, updatedAt: -1 })
       .limit(20)
       .lean()
@@ -45,14 +36,13 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
     const { action, track, tracks } = body
-    await ensureDb()
+    await connectDB()
 
     if (action === 'record_search' && Array.isArray(tracks) && tracks.length > 0) {
-      // Search results වලින් මුල් සින්දු 3 Trending database එකට එකතු කිරීම
       const top3 = tracks.slice(0, 3)
       for (const t of top3) {
         if (!t?.id || !t?.url || !t?.title) continue
-        await MusicTrend.findOneAndUpdate(
+        await TrendModel.findOneAndUpdate(
           { trackId: String(t.id) },
           {
             $set: {
@@ -71,7 +61,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'record_play' && track?.id && track?.url) {
-      await MusicTrend.findOneAndUpdate(
+      await TrendModel.findOneAndUpdate(
         { trackId: String(track.id) },
         {
           $set: {
