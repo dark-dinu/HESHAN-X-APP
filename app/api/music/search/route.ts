@@ -12,11 +12,12 @@ function formatRealViews(raw: any): string {
 
   if (typeof raw === 'string' && raw.trim()) {
     const clean = raw.trim()
-    // ඉලක්කම් විතරක් string එකක් විදිහට ආවොත් (උදා: "1450200")
     if (/^\d+$/.test(clean)) {
       return formatRealViews(Number(clean))
     }
-    return clean.toLowerCase().includes('view') ? clean : `${clean} views`
+    return clean.toLowerCase().includes('view') || clean.toLowerCase().includes('play')
+      ? clean
+      : `${clean} views`
   }
 
   return ''
@@ -35,33 +36,87 @@ function cleanArtistFromTitle(title: string, rawArtist: any): string {
   return 'HESHAN OFC Verified Audio'
 }
 
-function normalizeYoutubeItem(item: any, idx: number) {
-  const title = String(item.title || item.name || 'Unknown Track')
-  const url = String(
-    item.url ||
-      item.link ||
-      item.videoUrl ||
-      (item.videoId ? `https://www.youtube.com/watch?v=${item.videoId}` : '')
-  )
+// JSON response එක ඇතුළේ කොතැනක හෝ තියෙන tracks/videos array එක ස්වයංක්‍රීයව සොයාගැනීම
+function extractItemsArray(payload: any): any[] {
+  if (!payload) return []
+  if (Array.isArray(payload)) return payload
 
+  if (typeof payload === 'object') {
+    const priorityKeys = ['results', 'result', 'videos', 'items', 'tracks', 'data', 'list']
+    for (const key of priorityKeys) {
+      if (Array.isArray(payload[key]) && payload[key].length > 0) {
+        return payload[key]
+      }
+    }
+    for (const val of Object.values(payload)) {
+      if (Array.isArray(val) && val.length > 0 && typeof val[0] === 'object') {
+        return val
+      }
+      if (val && typeof val === 'object') {
+        const nested = extractItemsArray(val)
+        if (nested.length > 0) return nested
+      }
+    }
+  }
+  return []
+}
+
+function normalizeItem(item: any, idx: number) {
+  const title = String(item?.title || item?.name || item?.videoTitle || 'Unknown Track')
+
+  let url = String(
+    item?.url ||
+      item?.link ||
+      item?.videoUrl ||
+      item?.video_url ||
+      item?.spotify_url ||
+      item?.webpage_url ||
+      ''
+  ).trim()
+
+  const rawId = String(item?.videoId || item?.video_id || item?.id || '').trim()
   const idMatch = url.match(/(?:v=|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/)
-  const videoId = String(item.videoId || idMatch?.[1] || item.id || idx)
+  const videoId = idMatch?.[1] || (rawId.length === 11 ? rawId : rawId || `track_${idx}_${Date.now()}`)
+
+  if (!url && videoId.length === 11) {
+    url = `https://www.youtube.com/watch?v=${videoId}`
+  }
 
   const rawAuthor =
-    typeof item.author === 'string'
+    typeof item?.author === 'string'
       ? item.author
-      : item.author?.name || item.channel || item.channelName || item.artist
+      : item?.author?.name ||
+        item?.channel?.name ||
+        item?.channel ||
+        item?.channelName ||
+        item?.artist ||
+        item?.artists ||
+        item?.uploader
 
   const realViews = formatRealViews(
-    item.views ?? item.viewCount ?? item.view_count ?? item.viewsText ?? item.statistics?.viewCount
+    item?.views ??
+      item?.viewCount ??
+      item?.view_count ??
+      item?.viewsText ??
+      item?.shortViewCount ??
+      item?.statistics?.viewCount
   )
 
   const thumbnail = String(
-    item.thumbnail ||
-      item.image ||
-      item.thumb ||
-      (Array.isArray(item.thumbnails) ? item.thumbnails[item.thumbnails.length - 1]?.url : '') ||
+    item?.thumbnail ||
+      item?.image ||
+      item?.thumb ||
+      item?.cover ||
+      (Array.isArray(item?.thumbnails) ? item.thumbnails[item.thumbnails.length - 1]?.url : '') ||
       (videoId.length === 11 ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '')
+  )
+
+  const duration = String(
+    item?.timestamp ||
+      item?.duration?.timestamp ||
+      item?.lengthText ||
+      (typeof item?.duration === 'string' ? item.duration : '') ||
+      ''
   )
 
   return {
@@ -69,7 +124,7 @@ function normalizeYoutubeItem(item: any, idx: number) {
     title,
     artist: cleanArtistFromTitle(title, rawAuthor),
     views: realViews || 'YouTube Audio',
-    duration: String(item.timestamp || item.duration?.timestamp || item.duration || ''),
+    duration,
     thumbnail,
     url,
   }
@@ -84,44 +139,38 @@ export async function GET(req: Request) {
   }
 
   try {
-    // 1. Primary: YouTube Search (Returns real video view counts)
-    const ytRes = await fetch(
-      `https://api.chamindu.site/api/v1/youtube/search?q=${encodeURIComponent(q)}&api_key=${API_KEY}`,
-      { cache: 'no-store' }
-    )
-
     let rawList: any[] = []
-    if (ytRes.ok) {
-      const ytData = await ytRes.json()
-      rawList =
-        (Array.isArray(ytData?.results) && ytData.results) ||
-        (Array.isArray(ytData?.data?.results) && ytData.data.results) ||
-        (Array.isArray(ytData?.data) && ytData.data) ||
-        (Array.isArray(ytData?.result) && ytData.result) ||
-        (Array.isArray(ytData?.videos) && ytData.videos) ||
-        []
-    }
 
-    // 2. Fallback: Spotify Search if YouTube Search fails
-    if (!rawList.length) {
-      const spRes = await fetch(
-        `https://api.chamindu.site/api/v1/spotify/search?q=${encodeURIComponent(q)}&api_key=${API_KEY}`,
+    // 1. Primary: YouTube Search (Real view counts + direct YouTube URLs)
+    try {
+      const ytRes = await fetch(
+        `https://api.chamindu.site/api/v1/youtube/search?q=${encodeURIComponent(q)}&api_key=${API_KEY}`,
         { cache: 'no-store' }
       )
-      if (spRes.ok) {
-        const spData = await spRes.json()
-        rawList =
-          (Array.isArray(spData?.result) && spData.result) ||
-          (Array.isArray(spData?.results) && spData.results) ||
-          (Array.isArray(spData?.data) && spData.data) ||
-          []
+      if (ytRes.ok) {
+        const ytData = await ytRes.json()
+        rawList = extractItemsArray(ytData)
       }
+    } catch {}
+
+    // 2. Fallback: Spotify Search if YouTube Search returned empty
+    if (!rawList.length) {
+      try {
+        const spRes = await fetch(
+          `https://api.chamindu.site/api/v1/spotify/search?q=${encodeURIComponent(q)}&api_key=${API_KEY}`,
+          { cache: 'no-store' }
+        )
+        if (spRes.ok) {
+          const spData = await spRes.json()
+          rawList = extractItemsArray(spData)
+        }
+      } catch {}
     }
 
     const tracks = rawList
       .slice(0, 12)
-      .map((item: any, idx: number) => normalizeYoutubeItem(item, idx))
-      .filter((t: any) => t.url)
+      .map((item: any, idx: number) => normalizeItem(item, idx))
+      .filter((t: any) => Boolean(t.url))
 
     if (!tracks.length) {
       return NextResponse.json({ error: 'No matching tracks found. Try another keyword.' }, { status: 404 })
