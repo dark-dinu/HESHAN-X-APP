@@ -62,7 +62,7 @@ function extractAudioUrl(obj: any, depth = 0): string {
 
 async function fetchMp3(ytUrl: string, quality: string) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 16000)
+  const timer = setTimeout(() => controller.abort(), 14000)
   try {
     const res = await fetch(
       `https://api.chamindu.site/api/v1/youtube/mp3?url=${encodeURIComponent(ytUrl)}&quality=${encodeURIComponent(quality)}&api_key=${API_KEY}`,
@@ -83,6 +83,29 @@ async function fetchMp3(ytUrl: string, quality: string) {
   }
 }
 
+// Same song title එකේ වෙනත් unrestricted video IDs සොයාගැනීම (Fallback)
+async function findSameSongVideoIds(title: string, excludeId: string): Promise<string[]> {
+  try {
+    const cleanTitle = title.replace(/\(Official.*?\)|\[Official.*?\]/gi, '').trim()
+    const res = await fetch(
+      `https://www.youtube.com/results?search_query=${encodeURIComponent(`${cleanTitle} lyrics audio`)}&sp=EgIQAQ%253D%253D`,
+      { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' }, cache: 'no-store' }
+    )
+    const html = await res.text()
+    const matches = [...html.matchAll(/"videoRenderer":\{"videoId":"([a-zA-Z0-9_-]{11})"/g)]
+    const ids: string[] = []
+    for (const m of matches) {
+      if (m[1] && m[1] !== excludeId && !ids.includes(m[1])) {
+        ids.push(m[1])
+      }
+      if (ids.length >= 2) break
+    }
+    return ids
+  } catch {
+    return []
+  }
+}
+
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const rawUrl = String(searchParams.get('url') || '').trim()
@@ -94,10 +117,41 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'Track URL is required.' }, { status: 400 })
   }
 
-  // Exact video link only — never swaps to a wrong song!
+  const idMatch = rawUrl.match(/(?:v=|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/)
+  const clickedVideoId = idMatch?.[1] || ''
+
+  // 1. Try the exact clicked video first (320kbps then 128kbps)
   let res = await fetchMp3(rawUrl, quality)
   if (!res.ok && quality !== '128kbps') {
     res = await fetchMp3(rawUrl, '128kbps')
+  }
+
+  // 2. If the clicked video is DRM/Topic restricted, try the same song's lyric/audio upload
+  if ((!res.ok || !res.downloadUrl) && titleHint) {
+    const altIds = await findSameSongVideoIds(titleHint, clickedVideoId)
+    for (const altId of altIds) {
+      const altUrl = `https://www.youtube.com/watch?v=${altId}`
+      res = await fetchMp3(altUrl, quality)
+      if (!res.ok && quality !== '128kbps') {
+        res = await fetchMp3(altUrl, '128kbps')
+      }
+      if (res.ok && res.downloadUrl) break
+    }
+  }
+
+  // 3. Last resort: Try Chamindu Spotify download by exact song title
+  if ((!res.ok || !res.downloadUrl) && titleHint) {
+    try {
+      const spRes = await fetch(
+        `https://api.chamindu.site/api/v1/spotify/download?q=${encodeURIComponent(titleHint)}&quality=${encodeURIComponent(quality)}&api_key=${API_KEY}`,
+        { cache: 'no-store', headers: { 'User-Agent': UA } }
+      )
+      const spData = await spRes.json().catch(() => ({}))
+      const spUrl = extractAudioUrl(spData)
+      if (spUrl) {
+        res = { ok: true, payload: spData, downloadUrl: spUrl }
+      }
+    } catch {}
   }
 
   if (!res.ok || !res.downloadUrl) {
@@ -107,8 +161,7 @@ export async function GET(req: Request) {
     )
   }
 
-  const idMatch = rawUrl.match(/(?:v=|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/)
-  const fallbackThumb = idMatch?.[1] ? `https://i.ytimg.com/vi/${idMatch[1]}/hqdefault.jpg` : ''
+  const fallbackThumb = clickedVideoId ? `https://i.ytimg.com/vi/${clickedVideoId}/hqdefault.jpg` : ''
 
   return NextResponse.json({
     title: titleHint || String(res.payload?.title || 'HESHAN OFC Audio'),
