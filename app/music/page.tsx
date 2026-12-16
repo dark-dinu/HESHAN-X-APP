@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { useI18n } from '@/components/I18nProvider'
 
 type TrackItem = {
   id: string
@@ -9,6 +10,7 @@ type TrackItem = {
   duration?: string
   thumbnail?: string
   url: string
+  searchCount?: number
 }
 
 type ActiveStream = {
@@ -17,38 +19,116 @@ type ActiveStream = {
   artist: string
   thumbnail: string
   downloadUrl: string
+  quality: '128kbps' | '320kbps'
 }
 
 const CATEGORIES = [
-  { label: 'Popular Hits', query: 'Sinhala Trending Songs 2026' },
-  { label: 'Sinhala Top', query: 'Kamali Dewiyo Lelena Sinhala' },
-  { label: 'DILU Beats', query: 'DILU Beats' },
-  { label: 'Global Viral', query: 'Ed Sheeran The Weeknd Top Hits' },
+  { id: 'most_searched', label: '🔥 Most Searched', query: 'Sinhala Trending Songs 2026' },
+  { id: 'sinhala_top', label: 'Sinhala Top', query: 'Kamali Dewiyo Lelena Sinhala' },
+  { id: 'dilu_beats', label: 'DILU Beats', query: 'DILU Beats' },
+  { id: 'global_viral', label: 'Global Viral', query: 'Ed Sheeran The Weeknd Top Hits' },
+  { id: 'liked', label: '❤️ Liked', query: '' },
 ]
 
 export default function MusicHubPage() {
+  const { openVipFor } = useI18n()
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [showSuggestions, setShowSuggestions] = useState(false)
-  const [activeCategory, setActiveCategory] = useState('Popular Hits')
+  const [activeCategory, setActiveCategory] = useState('most_searched')
   const [isDefaultFeed, setIsDefaultFeed] = useState(true)
   const [searching, setSearching] = useState(true)
   const [loadingTrackId, setLoadingTrackId] = useState<string | null>(null)
   const [tracks, setTracks] = useState<TrackItem[]>([])
+  const [likedTracks, setLikedTracks] = useState<TrackItem[]>([])
   const [activeStream, setActiveStream] = useState<ActiveStream | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
+  const [autoNext, setAutoNext] = useState(true)
+  const [repeatOne, setRepeatOne] = useState(false)
+  const [bassBoost, setBassBoost] = useState(false)
+  const [audioQuality, setAudioQuality] = useState<'128kbps' | '320kbps'>('320kbps')
+  const [isPremium, setIsPremium] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [error, setError] = useState('')
+
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const searchWrapRef = useRef<HTMLDivElement | null>(null)
   const skipNextSuggestRef = useRef(false)
+  const audioCtxRef = useRef<AudioContext | null>(null)
+  const bassFilterRef = useRef<BiquadFilterNode | null>(null)
 
   const formatTime = (sec: number) => {
     if (!Number.isFinite(sec) || sec < 0) return '0:00'
     const m = Math.floor(sec / 60)
     const s = Math.floor(sec % 60)
     return `${m}:${s < 10 ? '0' : ''}${s}`
+  }
+
+  // Check user plan (Normal vs VIP Premium) & Load Liked Songs
+  useEffect(() => {
+    try {
+      const savedLikes = localStorage.getItem('heshan_liked_tracks')
+      if (savedLikes) setLikedTracks(JSON.parse(savedLikes))
+    } catch {}
+
+    const checkUser = (u: any) => {
+      if (!u) return false
+      const email = String(u.email || '').toLowerCase()
+      const name = String(u.name || '').toUpperCase()
+      if (
+        email === 'damiyamalinda@gmail.com' ||
+        u.isOwner ||
+        u.plan === 'premium' ||
+        u.role === 'owner' ||
+        name === 'HESHAN'
+      ) {
+        setIsPremium(true)
+        setAudioQuality('320kbps')
+        return true
+      }
+      setIsPremium(false)
+      setAudioQuality('128kbps')
+      return true
+    }
+
+    fetch('/api/auth', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.user) checkUser(d.user)
+        else setAudioQuality('128kbps')
+      })
+      .catch(() => setAudioQuality('128kbps'))
+  }, [])
+
+  // Load Most Searched tracks from MongoDB (with fallback to trending catalog)
+  const loadMostSearched = async () => {
+    setError('')
+    setSearching(true)
+    setIsDefaultFeed(true)
+    try {
+      const trendRes = await fetch('/api/music/trending', { cache: 'no-store' })
+      const trendData = await trendRes.json()
+      const siteTop: TrackItem[] = Array.isArray(trendData?.tracks) ? trendData.tracks : []
+
+      if (siteTop.length >= 4) {
+        setTracks(siteTop)
+        setSearching(false)
+        return
+      }
+
+      // If database still has fewer than 4 searched tracks, blend with popular catalog
+      const res = await fetch(`/api/music/search?q=${encodeURIComponent(CATEGORIES[0].query)}`)
+      const data = await res.json()
+      const catalog: TrackItem[] = Array.isArray(data?.tracks) ? data.tracks : []
+      const existingIds = new Set(siteTop.map((t) => t.id))
+      const merged = [...siteTop, ...catalog.filter((c) => !existingIds.has(c.id))]
+      setTracks(merged)
+    } catch {
+      setError('Unable to load tracks right now. Please try again.')
+    } finally {
+      setSearching(false)
+    }
   }
 
   const fetchTracks = async (searchTerm: string, isAuto = false) => {
@@ -61,8 +141,18 @@ export default function MusicHubPage() {
         if (!isAuto) setTracks([])
         setError(data.error || 'No matching tracks found.')
       } else {
-        setTracks(data.tracks || [])
+        const list: TrackItem[] = data.tracks || []
+        setTracks(list)
         setIsDefaultFeed(isAuto)
+
+        // Record user search in MongoDB so Most Searched updates automatically
+        if (!isAuto && list.length > 0) {
+          fetch('/api/music/trending', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'record_search', tracks: list }),
+          }).catch(() => {})
+        }
       }
     } catch {
       setError('Unable to load tracks right now. Please try again.')
@@ -71,12 +161,12 @@ export default function MusicHubPage() {
     }
   }
 
-  // Auto-load trending tracks on initial page open
+  // Initial load: Most Searched on HESHAN OFC
   useEffect(() => {
-    fetchTracks(CATEGORIES[0].query, true)
+    loadMostSearched()
   }, [])
 
-  // Close suggestions dropdown when tapping outside
+  // Close suggestions dropdown on outside click
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       if (searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) {
@@ -87,7 +177,7 @@ export default function MusicHubPage() {
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [])
 
-  // Fetch live YouTube autocomplete suggestions while typing
+  // Live Autocomplete Suggestions
   useEffect(() => {
     if (skipNextSuggestRef.current) {
       skipNextSuggestRef.current = false
@@ -117,9 +207,7 @@ export default function MusicHubPage() {
         const list = Array.isArray(data?.suggestions) ? data.suggestions : []
         setSuggestions(list)
         setShowSuggestions(list.length > 0)
-      } catch {
-        // Ignore aborted or failed suggestion requests
-      }
+      } catch {}
     }, 240)
 
     return () => {
@@ -128,14 +216,49 @@ export default function MusicHubPage() {
     }
   }, [query])
 
-  const playTrack = async (track: TrackItem) => {
+  // Setup Web Audio API Bass Boost
+  const setupBassBoost = () => {
+    const el = audioRef.current
+    if (!el) return
+    try {
+      if (!audioCtxRef.current) {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+        const ctx = new AudioCtx()
+        const source = ctx.createMediaElementSource(el)
+        const filter = ctx.createBiquadFilter()
+        filter.type = 'lowshelf'
+        filter.frequency.value = 180
+        filter.gain.value = bassBoost ? 9 : 0
+        source.connect(filter)
+        filter.connect(ctx.destination)
+        audioCtxRef.current = ctx
+        bassFilterRef.current = filter
+      }
+      if (audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume()
+      }
+      if (bassFilterRef.current) {
+        bassFilterRef.current.gain.value = bassBoost ? 9 : 0
+      }
+    } catch {}
+  }
+
+  useEffect(() => {
+    if (bassFilterRef.current) {
+      bassFilterRef.current.gain.value = bassBoost ? 9 : 0
+    }
+  }, [bassBoost])
+
+  const playTrack = async (track: TrackItem, overrideQuality?: '128kbps' | '320kbps') => {
     setError('')
     setLoadingTrackId(track.id)
+    const targetQuality = overrideQuality || (isPremium ? audioQuality : '128kbps')
+
     try {
       const params = new URLSearchParams({
         url: track.url,
         title: track.title,
-        quality: '320kbps',
+        quality: targetQuality,
       })
       const res = await fetch(`/api/music/download?${params.toString()}`)
       const data = await res.json()
@@ -143,15 +266,31 @@ export default function MusicHubPage() {
         setError(data.error || 'Could not load audio stream.')
         return
       }
+
+      const finalTitle = data.title && data.title !== 'Spotify Track' ? data.title : track.title
+      const finalArtist = data.artist || track.artist
+      const finalThumb = data.thumbnail || track.thumbnail || ''
+
       setActiveStream({
         id: track.id,
-        title: data.title && data.title !== 'Spotify Track' ? data.title : track.title,
-        artist: data.artist || track.artist,
-        thumbnail: data.thumbnail || track.thumbnail || '',
+        title: finalTitle,
+        artist: finalArtist,
+        thumbnail: finalThumb,
         downloadUrl: data.downloadUrl,
+        quality: targetQuality,
       })
       setCurrentTime(0)
       setDuration(0)
+
+      // Record play in MongoDB Most Searched / Top Played
+      fetch('/api/music/trending', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'record_play',
+          track: { ...track, title: finalTitle, artist: finalArtist, thumbnail: finalThumb },
+        }),
+      }).catch(() => {})
     } catch {
       setError('Network error while loading audio.')
     } finally {
@@ -159,13 +298,38 @@ export default function MusicHubPage() {
     }
   }
 
+  // Trigger Play + Mobile Lock Screen Media Session Metadata
   useEffect(() => {
     if (!activeStream || !audioRef.current) return
     audioRef.current.load()
     audioRef.current
       .play()
-      .then(() => setIsPlaying(true))
+      .then(() => {
+        setIsPlaying(true)
+        if (bassBoost) setupBassBoost()
+      })
       .catch(() => setIsPlaying(false))
+
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: activeStream.title,
+        artist: activeStream.artist || 'HESHAN OFC Studio',
+        album: 'HESHAN OFC Music Hub',
+        artwork: activeStream.thumbnail
+          ? [{ src: activeStream.thumbnail, sizes: '512x512', type: 'image/jpeg' }]
+          : [],
+      })
+      navigator.mediaSession.setActionHandler('play', () => {
+        audioRef.current?.play()
+        setIsPlaying(true)
+      })
+      navigator.mediaSession.setActionHandler('pause', () => {
+        audioRef.current?.pause()
+        setIsPlaying(false)
+      })
+      navigator.mediaSession.setActionHandler('previoustrack', () => playAdjacent(-1))
+      navigator.mediaSession.setActionHandler('nexttrack', () => playAdjacent(1))
+    }
   }, [activeStream])
 
   const handleSearch = async (customQuery?: string) => {
@@ -187,9 +351,9 @@ export default function MusicHubPage() {
 
     if (isDirectLink) {
       await playTrack({
-        id: 'direct',
+        id: 'direct_' + Date.now(),
         title: q.includes('spotify') ? 'Spotify Track' : 'YouTube Audio',
-        artist: '320kbps Master Audio',
+        artist: isPremium ? '320kbps Studio Master' : '128kbps Stream',
         url: q,
       })
       return
@@ -198,12 +362,36 @@ export default function MusicHubPage() {
     await fetchTracks(q, false)
   }
 
-  const handleCategoryClick = (cat: { label: string; query: string }) => {
-    setActiveCategory(cat.label)
+  const handleCategoryClick = (cat: { id: string; label: string; query: string }) => {
+    setActiveCategory(cat.id)
     setQuery('')
     setSuggestions([])
     setShowSuggestions(false)
-    fetchTracks(cat.query, true)
+    setError('')
+
+    if (cat.id === 'most_searched') {
+      loadMostSearched()
+    } else if (cat.id === 'liked') {
+      setIsDefaultFeed(true)
+      setTracks(likedTracks)
+    } else {
+      fetchTracks(cat.query, true)
+    }
+  }
+
+  const toggleLike = (e: React.MouseEvent, track: TrackItem) => {
+    e.stopPropagation()
+    setLikedTracks((prev) => {
+      const exists = prev.some((t) => t.id === track.id)
+      const next = exists ? prev.filter((t) => t.id !== track.id) : [track, ...prev]
+      try {
+        localStorage.setItem('heshan_liked_tracks', JSON.stringify(next))
+      } catch {}
+      if (activeCategory === 'liked') {
+        setTracks(next)
+      }
+      return next
+    })
   }
 
   const togglePlay = () => {
@@ -217,15 +405,54 @@ export default function MusicHubPage() {
     }
   }
 
+  const skipSeconds = (delta: number) => {
+    const el = audioRef.current
+    if (!el) return
+    el.currentTime = Math.max(0, Math.min(duration || 0, el.currentTime + delta))
+    setCurrentTime(el.currentTime)
+  }
+
   const playAdjacent = (dir: -1 | 1) => {
     if (!activeStream || tracks.length === 0) return
     const idx = tracks.findIndex((t) => t.id === activeStream.id)
-    if (idx === -1) return
+    if (idx === -1) {
+      playTrack(tracks[0])
+      return
+    }
     const nextIdx = (idx + dir + tracks.length) % tracks.length
     playTrack(tracks[nextIdx])
   }
 
+  const handleQualitySwitch = (q: '128kbps' | '320kbps') => {
+    if (q === '320kbps' && !isPremium) {
+      openVipFor('320kbps Studio Master Audio')
+      return
+    }
+    setAudioQuality(q)
+    if (activeStream) {
+      const currentTrack = tracks.find((t) => t.id === activeStream.id) || {
+        id: activeStream.id,
+        title: activeStream.title,
+        artist: activeStream.artist,
+        thumbnail: activeStream.thumbnail,
+        url: activeStream.downloadUrl,
+      }
+      playTrack(currentTrack, q)
+    }
+  }
+
+  const handleBassToggle = () => {
+    if (!isPremium) {
+      openVipFor('Studio Bass Boost & 8D Audio')
+      return
+    }
+    const next = !bassBoost
+    setBassBoost(next)
+    if (next) setupBassBoost()
+  }
+
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0
+  const activeCatObj = CATEGORIES.find((c) => c.id === activeCategory)
 
   return (
     <main className="mh-root">
@@ -242,14 +469,16 @@ export default function MusicHubPage() {
             <span className="mh-dot" />
             <span>HESHAN OFC STUDIO</span>
             <span className="mh-pill-sep">•</span>
-            <span className="mh-pill-hi">320KBPS LOSSLESS MP3</span>
+            <span className="mh-pill-hi">
+              {isPremium ? '👑 320KBPS VIP MASTER' : 'HD STREAMING ENGINE'}
+            </span>
           </div>
 
           <h1 className="mh-title">
             Music <span>Hub</span>
           </h1>
           <p className="mh-subtitle">
-            Stream trending hits or search any song by name, Spotify &amp; YouTube link in 320kbps HD audio.
+            Stream what everyone is searching right now, or search any song, Spotify &amp; YouTube link.
           </p>
         </header>
 
@@ -288,8 +517,8 @@ export default function MusicHubPage() {
                       setSuggestions([])
                       setShowSuggestions(false)
                       setError('')
-                      fetchTracks(CATEGORIES[0].query, true)
-                      setActiveCategory(CATEGORIES[0].label)
+                      setActiveCategory('most_searched')
+                      loadMostSearched()
                     }}
                   >
                     Clear
@@ -343,22 +572,39 @@ export default function MusicHubPage() {
 
           {/* Category Filter Chips */}
           <div className="mh-trending">
-            <span className="mh-trending-label">Browse Charts:</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span className="mh-trending-label" style={{ marginBottom: 0 }}>Browse Charts:</span>
+              {/* Quality Selector */}
+              <div style={{ display: 'flex', gap: 5 }}>
+                <button
+                  type="button"
+                  onClick={() => handleQualitySwitch('128kbps')}
+                  className={`mh-q-pill ${audioQuality === '128kbps' ? 'on' : ''}`}
+                >
+                  128kbps
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQualitySwitch('320kbps')}
+                  className={`mh-q-pill vip ${audioQuality === '320kbps' && isPremium ? 'on' : ''}`}
+                >
+                  {isPremium ? '👑 320kbps HD' : '🔒 320kbps VIP'}
+                </button>
+              </div>
+            </div>
+
             <div className="mh-chips">
               {CATEGORIES.map((cat) => {
-                const isCatActive = isDefaultFeed && activeCategory === cat.label
+                const isCatActive = isDefaultFeed && activeCategory === cat.id
                 return (
                   <button
-                    key={cat.label}
+                    key={cat.id}
                     type="button"
                     className={`mh-chip ${isCatActive ? 'active' : ''}`}
                     onClick={() => handleCategoryClick(cat)}
                   >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-                      <polyline points="17 6 23 6 23 12" />
-                    </svg>
                     {cat.label}
+                    {cat.id === 'liked' && likedTracks.length > 0 && ` (${likedTracks.length})`}
                   </button>
                 )
               })}
@@ -401,7 +647,9 @@ export default function MusicHubPage() {
                   <span className={`mh-eq ${isPlaying ? 'on' : ''}`}>
                     <i /><i /><i />
                   </span>
-                  <span>{isPlaying ? 'NOW STREAMING' : 'PAUSED'} • 320KBPS</span>
+                  <span>
+                    {isPlaying ? 'NOW STREAMING' : 'PAUSED'} • {activeStream.quality.toUpperCase()}
+                  </span>
                 </div>
                 <h2 className="mh-track-title">{activeStream.title}</h2>
                 <p className="mh-track-artist">{activeStream.artist || 'HESHAN OFC Audio'}</p>
@@ -429,6 +677,31 @@ export default function MusicHubPage() {
               </div>
             </div>
 
+            {/* Studio Toggles Row (Auto-Next, Loop, VIP Bass Boost) */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+              <button
+                type="button"
+                onClick={() => setAutoNext((v) => !v)}
+                className={`mh-studio-tag ${autoNext ? 'on' : ''}`}
+              >
+                ⏭ Auto-Next: {autoNext ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRepeatOne((v) => !v)}
+                className={`mh-studio-tag ${repeatOne ? 'on' : ''}`}
+              >
+                🔁 Loop: {repeatOne ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                onClick={handleBassToggle}
+                className={`mh-studio-tag vip ${bassBoost ? 'on' : ''}`}
+              >
+                {isPremium ? '🔊' : '🔒'} Bass Boost: {bassBoost ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
             {/* Controls & Download Row */}
             <div className="mh-controls-row">
               <div className="mh-transport">
@@ -442,6 +715,16 @@ export default function MusicHubPage() {
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
                   </svg>
+                </button>
+
+                <button
+                  type="button"
+                  className="mh-ctrl-btn"
+                  onClick={() => skipSeconds(-10)}
+                  title="Rewind 10s"
+                  style={{ fontSize: 10, fontWeight: 800 }}
+                >
+                  -10s
                 </button>
 
                 <button
@@ -460,6 +743,16 @@ export default function MusicHubPage() {
                       <polygon points="6 4 20 12 6 20 6 4" />
                     </svg>
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  className="mh-ctrl-btn"
+                  onClick={() => skipSeconds(10)}
+                  title="Forward 10s"
+                  style={{ fontSize: 10, fontWeight: 800 }}
+                >
+                  +10s
                 </button>
 
                 <button
@@ -487,27 +780,43 @@ export default function MusicHubPage() {
                   <polyline points="7 10 12 15 17 10" />
                   <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
-                Download MP3
+                MP3
               </a>
             </div>
 
             <audio
               ref={audioRef}
+              crossOrigin="anonymous"
               src={activeStream.downloadUrl}
               onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
               onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-              onEnded={() => setIsPlaying(false)}
+              onEnded={() => {
+                if (repeatOne && audioRef.current) {
+                  audioRef.current.currentTime = 0
+                  audioRef.current.play()
+                } else if (autoNext) {
+                  playAdjacent(1)
+                } else {
+                  setIsPlaying(false)
+                }
+              }}
               onPlay={() => setIsPlaying(true)}
               onPause={() => setIsPlaying(false)}
             />
           </section>
         )}
 
-        {/* YouTube-Style Large Cover Feed */}
+        {/* Most Searched / Search Results Feed */}
         <section className="mh-results">
           <div className="mh-results-head">
             <h3>
-              {isDefaultFeed ? `🔥 ${activeCategory}` : `Search Results for "${query}"`}
+              {isDefaultFeed
+                ? activeCategory === 'most_searched'
+                  ? '🔥 Most Searched on HESHAN OFC'
+                  : activeCategory === 'liked'
+                  ? '❤️ Your Liked Songs'
+                  : `🎵 ${activeCatObj?.label || 'Trending'}`
+                : `Search Results for "${query}"`}
             </h3>
             <span>{searching ? 'Loading...' : `${tracks.length} tracks`}</span>
           </div>
@@ -522,11 +831,17 @@ export default function MusicHubPage() {
                 </div>
               ))}
             </div>
+          ) : tracks.length === 0 && activeCategory === 'liked' ? (
+            <div style={{ textAlign: 'center', padding: '32px 16px', background: 'rgba(15,23,42,0.6)', borderRadius: 20, border: '1px solid rgba(255,255,255,0.08)', color: '#94a3b8', fontSize: 13 }}>
+              No liked songs yet. Tap the ❤️ icon on any track to save it here!
+            </div>
           ) : (
             <div className="mh-yt-grid">
               {tracks.map((track, idx) => {
                 const isLoadingThis = loadingTrackId === track.id
                 const isCurrent = activeStream?.id === track.id
+                const isLiked = likedTracks.some((t) => t.id === track.id)
+
                 return (
                   <article
                     key={track.id}
@@ -547,10 +862,37 @@ export default function MusicHubPage() {
                       )}
 
                       <div className="mh-yt-shade" />
-                      <span className="mh-yt-rank">#{idx + 1}</span>
-                      {track.duration && (
-                        <span className="mh-yt-dur">{track.duration}</span>
-                      )}
+                      <span className="mh-yt-rank">
+                        {isDefaultFeed && activeCategory === 'most_searched' && idx < 3
+                          ? `🔥 #${idx + 1}`
+                          : `#${idx + 1}`}
+                      </span>
+
+                      {/* Heart / Like Button */}
+                      <button
+                        type="button"
+                        onClick={(e) => toggleLike(e, track)}
+                        aria-label="Like song"
+                        style={{
+                          position: 'absolute',
+                          top: 10,
+                          right: 10,
+                          width: 30,
+                          height: 30,
+                          borderRadius: '50%',
+                          border: '1px solid rgba(255,255,255,0.16)',
+                          background: isLiked ? 'rgba(239, 68, 68, 0.9)' : 'rgba(5, 7, 13, 0.72)',
+                          color: '#fff',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontSize: 13,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {isLiked ? '❤️' : '🤍'}
+                      </button>
+
+                      {track.duration && <span className="mh-yt-dur">{track.duration}</span>}
 
                       <button
                         type="button"
@@ -575,11 +917,7 @@ export default function MusicHubPage() {
 
                     <div className="mh-yt-body">
                       <div className="mh-yt-avatar">
-                        {track.thumbnail ? (
-                          <img src={track.thumbnail} alt="" />
-                        ) : (
-                          <span>♪</span>
-                        )}
+                        {track.thumbnail ? <img src={track.thumbnail} alt="" /> : <span>♪</span>}
                       </div>
 
                       <div className="mh-yt-text">
@@ -591,9 +929,9 @@ export default function MusicHubPage() {
                           </svg>
                         </div>
                         <div className="mh-yt-stats">
-                          <span>{track.views || '1.2M plays'}</span>
+                          <span>{track.views || 'Trending Now'}</span>
                           <span>•</span>
-                          <span className="mh-yt-hq">320kbps MP3</span>
+                          <span className="mh-yt-hq">{isPremium ? '320kbps MP3' : 'HD MP3'}</span>
                         </div>
                       </div>
                     </div>
@@ -649,7 +987,6 @@ const css = `
   font:600 12px inherit;cursor:pointer;transition:.15s}
 .mh-clear:hover{background:rgba(255,255,255,.15);color:#fff}
 
-/* YouTube Live Autocomplete Dropdown */
 .mh-suggest-drop{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:99;
   border-radius:16px;overflow:hidden;background:rgba(10,15,28,.98);
   border:1px solid rgba(239,68,68,.38);
@@ -676,11 +1013,22 @@ const css = `
 .mh-trending-label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;
   letter-spacing:.07em;color:#64748b;margin-bottom:8px}
 .mh-chips{display:flex;flex-wrap:wrap;gap:7px}
-.mh-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;
+.mh-chip{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:10px;
   background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);color:#cbd5e1;
   font:600 12px inherit;cursor:pointer;transition:.18s}
-.mh-chip svg{color:#ef4444}
-.mh-chip:hover,.mh-chip.active{background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.45);color:#fff}
+.mh-chip:hover,.mh-chip.active{background:rgba(239,68,68,.18);border-color:rgba(239,68,68,.5);color:#fff}
+
+.mh-q-pill{padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;
+  border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#94a3b8;transition:.15s}
+.mh-q-pill.on{background:rgba(16,185,129,.2);border-color:#10b981;color:#34d399}
+.mh-q-pill.vip{border-color:rgba(250,204,21,.4);color:#facc15}
+.mh-q-pill.vip.on{background:rgba(250,204,21,.22);border-color:#facc15;color:#fde047}
+
+.mh-studio-tag{padding:5px 10px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;
+  border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#94a3b8;transition:.15s}
+.mh-studio-tag.on{background:rgba(56,189,248,.18);border-color:rgba(56,189,248,.45);color:#38bdf8}
+.mh-studio-tag.vip{border-color:rgba(250,204,21,.3);color:#facc15}
+.mh-studio-tag.vip.on{background:rgba(250,204,21,.22);border-color:#facc15;color:#fde047}
 
 .mh-alert{display:flex;align-items:center;gap:9px;margin-top:14px;padding:12px 14px;border-radius:14px;
   background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.32);color:#fecaca;font-size:13px}
@@ -717,19 +1065,19 @@ const css = `
   border-radius:50%;background:#fff;box-shadow:0 0 10px rgba(239,68,68,.8);cursor:pointer}
 .mh-times{display:flex;justify-content:space-between;margin-top:5px;font-size:11px;font-weight:600;color:#64748b}
 
-.mh-controls-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;
+.mh-controls-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px;
   padding-top:14px;border-top:1px solid rgba(255,255,255,.07)}
-.mh-transport{display:flex;align-items:center;gap:8px}
-.mh-ctrl-btn{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;
+.mh-transport{display:flex;align-items:center;gap:6px}
+.mh-ctrl-btn{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;
   border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.05);color:#cbd5e1;cursor:pointer;transition:.15s}
 .mh-ctrl-btn:hover:not(:disabled){background:rgba(255,255,255,.12);color:#fff}
 .mh-ctrl-btn:disabled{opacity:.35;cursor:not-allowed}
-.mh-play-main{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;border:0;
+.mh-play-main{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;border:0;
   background:#fff;color:#05070d;cursor:pointer;box-shadow:0 8px 20px rgba(255,255,255,.22);transition:.15s}
 .mh-play-main:hover{transform:scale(1.05)}
-.mh-dl-btn{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;border-radius:12px;
+.mh-dl-btn{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 13px;border-radius:11px;
   background:linear-gradient(135deg,#10b981,#059669);color:#fff;text-decoration:none;
-  font-size:13px;font-weight:700;box-shadow:0 8px 22px -6px rgba(16,185,129,.6);transition:.15s}
+  font-size:12.5px;font-weight:700;box-shadow:0 8px 22px -6px rgba(16,185,129,.6);transition:.15s}
 .mh-dl-btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
 
 .mh-results{margin-top:22px}
