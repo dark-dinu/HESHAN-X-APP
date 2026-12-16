@@ -3,7 +3,7 @@ import mongoose from 'mongoose'
 import { User, createSessionToken } from '@/lib/auth'
 
 const MONGODB_URI = process.env.MONGODB_URI || ''
-const FIREBASE_API_KEY = 'AIzaSyCbAyuO0FrgkznvdtFFZPNTe67Mlcy_JK4'
+const FIREBASE_API_KEY = 'AIzaSyCbAyuOGFrqkzmv6tfFZFNTe57Mlcy_JK4'
 
 export async function POST(req: Request) {
   try {
@@ -12,7 +12,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Missing Firebase token.' }, { status: 400 })
     }
 
-    // Firebase Identity Toolkit API හරහා ID Token එක 100% සත්‍ය බව තහවුරු කිරීම
     const verifyRes = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`,
       {
