@@ -1,5 +1,5 @@
 'use client'
-import { FormEvent, ReactNode, memo, useEffect, useRef, useState } from 'react'
+import { FormEvent, ReactElement, ReactNode, memo, useEffect, useRef, useState } from 'react'
 import { PLATFORMS, detectPlatform, PlatformConfig } from '@/config/platforms'
 import CompactProgress from '@/components/CompactProgress'
 import ResultCard from '@/components/ResultCard'
@@ -135,7 +135,7 @@ const IconChat = (p: IconProps) => (
   </Svg>
 )
 
-const PLATFORM_ICONS: Record<string, (p: IconProps) => JSX.Element> = {
+const PLATFORM_ICONS: Record<string, (p: IconProps) => ReactElement> = {
   youtube: IconYoutube,
   tiktok: IconTikTok,
   instagram: IconInstagram,
