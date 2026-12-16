@@ -20,6 +20,12 @@ function formatCleanError(raw?: string, fallback = 'Something went wrong. Please
   if (/mongo|mongoose|scheme|connection string|econnrefused|etimedout|enotfound|buffering timed out/i.test(msg)) {
     return 'Service temporarily unavailable. Please try again in a moment.'
   }
+  if (/unauthorized-domain/i.test(msg)) {
+    return 'Domain not authorized in Firebase. Add app.heshanofc.site in Firebase Authentication Settings.'
+  }
+  if (/popup-blocked/i.test(msg)) {
+    return 'Popup blocked by browser. Please allow popups and try again.'
+  }
   return msg
 }
 
@@ -111,7 +117,7 @@ export default function AuthModal({
     try {
       const cred = await signInWithPopup(auth, googleProvider)
       const idToken = await cred.user.getIdToken()
-      const r = await fetch('/api/auth/firebase', {
+      const r = await fetch('/api/auth/google', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ idToken }),
@@ -130,7 +136,7 @@ export default function AuthModal({
       }
     } catch (err: any) {
       if (err?.code !== 'auth/popup-closed-by-user') {
-        setError(formatCleanError(err?.message, 'Google sign-in cancelled or failed.'))
+        setError(formatCleanError(err?.code || err?.message, 'Google sign-in cancelled or failed.'))
         setShake((n) => n + 1)
       }
     } finally {
