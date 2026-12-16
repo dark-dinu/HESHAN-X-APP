@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server'
-import yts from 'yt-search'
 
 const API_KEY = process.env.CHAMINDU_API_KEY || 'chama_api_9c55e3c6d014abbdf65054f9046a920b'
 const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125.0.0.0 Mobile Safari/537.36'
@@ -75,7 +74,7 @@ function extractAudioUrl(obj: any, depth = 0): string {
   return ''
 }
 
-async function fetchJson(endpoint: string, timeoutMs = 15000) {
+async function fetchJson(endpoint: string, timeoutMs = 14000) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
@@ -102,26 +101,46 @@ async function fetchYoutubeMp3(ytUrl: string, quality: string) {
   return { ok: Boolean(downloadUrl), payload, downloadUrl }
 }
 
-async function searchYoutubeAndGetMp3(query: string, quality: string, excludeUrl = '') {
-  try {
-    const searchRes = await yts(query)
-    const videos = (searchRes?.videos || []).filter((v) => v.url && v.url !== excludeUrl).slice(0, 3)
+// Cloud IP block වෙන්නේ නැති Public YouTube JSON APIs වලින් Video ID එක සොයාගැනීම
+async function findYoutubeVideoIds(query: string): Promise<string[]> {
+  const ids: string[] = []
 
-    for (const v of videos) {
-      const mp3Res = await fetchYoutubeMp3(v.url, quality)
-      if (mp3Res.ok && mp3Res.downloadUrl) {
-        return {
-          ok: true,
-          downloadUrl: mp3Res.downloadUrl,
-          title: String(mp3Res.payload?.title || v.title || query),
-          artist: String(mp3Res.payload?.artist || v.author?.name || ''),
-          thumbnail: String(mp3Res.payload?.thumbnail || v.thumbnail || ''),
-        }
+  // 1. Piped API instances
+  const pipedInstances = [
+    'https://pipedapi.kavin.rocks',
+    'https://pipedapi.tokhmi.xyz',
+    'https://pipedapi.moomoo.me',
+  ]
+
+  for (const base of pipedInstances) {
+    if (ids.length >= 3) break
+    const res = await fetchJson(`${base}/search?q=${encodeURIComponent(query)}&filter=music_songs`, 6000)
+    const items = Array.isArray(res.data?.items) ? res.data.items : []
+    for (const it of items) {
+      const m = String(it?.url || '').match(/v=([a-zA-Z0-9_-]{11})/)
+      if (m?.[1] && !ids.includes(m[1])) ids.push(m[1])
+      if (ids.length >= 3) break
+    }
+  }
+
+  // 2. Invidious API fallback
+  if (ids.length === 0) {
+    const invInstances = [
+      'https://inv.nadeko.net',
+      'https://invidious.nerdvpn.de',
+    ]
+    for (const base of invInstances) {
+      if (ids.length >= 3) break
+      const res = await fetchJson(`${base}/api/v1/search?q=${encodeURIComponent(query)}&type=video`, 6000)
+      const items = Array.isArray(res.data) ? res.data : []
+      for (const it of items) {
+        if (it?.videoId && !ids.includes(it.videoId)) ids.push(it.videoId)
+        if (ids.length >= 3) break
       }
     }
-  } catch {}
+  }
 
-  return { ok: false, downloadUrl: '', title: '', artist: '', thumbnail: '' }
+  return ids
 }
 
 export async function GET(req: Request) {
@@ -135,13 +154,12 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'Track or video URL is required.' }, { status: 400 })
   }
 
-  // Case 1: Direct YouTube link -> use /api/v1/youtube/mp3 with yt-search fallback
+  // Case 1: Direct YouTube link -> use /api/v1/youtube/mp3
   if (isYoutubeUrl(rawUrl)) {
     let ytRes = await fetchYoutubeMp3(rawUrl, quality)
     if (!ytRes.ok && quality !== '128kbps') {
       ytRes = await fetchYoutubeMp3(rawUrl, '128kbps')
     }
-
     if (ytRes.ok && ytRes.downloadUrl) {
       const p = ytRes.payload || {}
       return NextResponse.json({
@@ -151,38 +169,18 @@ export async function GET(req: Request) {
         downloadUrl: ytRes.downloadUrl,
       })
     }
-
-    // Fallback: If a "- Topic" or restricted video failed, find clean Official Audio via yt-search
-    if (titleHint) {
-      const cleanQuery = `${titleHint} ${artistHint}`.replace(/-\s*Topic/gi, '').trim()
-      const alt = await searchYoutubeAndGetMp3(cleanQuery, quality, rawUrl)
-      if (alt.ok && alt.downloadUrl) {
-        return NextResponse.json({
-          title: titleHint,
-          artist: artistHint || alt.artist,
-          thumbnail: alt.thumbnail,
-          downloadUrl: alt.downloadUrl,
-        })
-      }
-    }
-
-    return NextResponse.json(
-      { error: 'Unable to load audio stream for this track. Please try another version.' },
-      { status: 404 }
-    )
   }
 
-  // Case 2: Spotify link -> try /spotify/track + /spotify/download, then auto-fallback to yt-search + YouTube MP3
+  // Case 2: Spotify link -> try /spotify/track + /spotify/download first
   const spotifyUrl = normalizeSpotifyUrl(rawUrl)
-
   const [trackMetaRes, dlRes] = await Promise.all([
     fetchJson(
       `https://api.chamindu.site/api/v1/spotify/track?url=${encodeURIComponent(spotifyUrl)}&api_key=${API_KEY}`,
-      12000
+      10000
     ),
     fetchJson(
       `https://api.chamindu.site/api/v1/spotify/download?q=${encodeURIComponent(spotifyUrl)}&quality=${encodeURIComponent(quality)}&api_key=${API_KEY}`,
-      14000
+      12000
     ),
   ])
 
@@ -203,21 +201,29 @@ export async function GET(req: Request) {
     })
   }
 
-  // Fallback: Resolve via yt-search + YouTube 320kbps MP3 using the exact track title + artist
-  const searchQuery = [resolvedTitle !== 'Spotify Track' ? resolvedTitle : titleHint, resolvedArtist]
+  // Case 3: Fallback via Piped/Invidious Video ID + Chamindu /youtube/mp3
+  const searchQuery = [
+    resolvedTitle !== 'Spotify Track' ? resolvedTitle : titleHint,
+    resolvedArtist.replace(/HESHAN OFC Verified Audio/gi, '').trim(),
+    'audio',
+  ]
     .filter(Boolean)
     .join(' ')
     .trim()
 
   if (searchQuery) {
-    const ytFallback = await searchYoutubeAndGetMp3(searchQuery, quality)
-    if (ytFallback.ok && ytFallback.downloadUrl) {
-      return NextResponse.json({
-        title: resolvedTitle !== 'Spotify Track' ? resolvedTitle : ytFallback.title,
-        artist: resolvedArtist || ytFallback.artist,
-        thumbnail: resolvedThumb || ytFallback.thumbnail,
-        downloadUrl: ytFallback.downloadUrl,
-      })
+    const videoIds = await findYoutubeVideoIds(searchQuery)
+    for (const vid of videoIds) {
+      const ytUrl = `https://www.youtube.com/watch?v=${vid}`
+      const mp3Res = await fetchYoutubeMp3(ytUrl, quality)
+      if (mp3Res.ok && mp3Res.downloadUrl) {
+        return NextResponse.json({
+          title: resolvedTitle !== 'Spotify Track' ? resolvedTitle : String(mp3Res.payload?.title || titleHint),
+          artist: resolvedArtist || String(mp3Res.payload?.artist || ''),
+          thumbnail: resolvedThumb || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+          downloadUrl: mp3Res.downloadUrl,
+        })
+      }
     }
   }
 
