@@ -23,6 +23,12 @@ function formatCleanError(raw?: string, fallback = 'Something went wrong. Please
   if (/unauthorized-domain/i.test(msg)) {
     return 'Domain not authorized in Firebase. Add app.heshanofc.site in Firebase Authentication Settings.'
   }
+  if (/operation-not-allowed/i.test(msg)) {
+    return 'Google sign-in is not enabled. Enable Google in Firebase → Authentication → Sign-in method.'
+  }
+  if (/network-request-failed/i.test(msg)) {
+    return 'Network error. Check your connection and try again.'
+  }
   if (/popup-blocked/i.test(msg)) {
     return 'Popup blocked by browser. Please allow popups and try again.'
   }
@@ -113,6 +119,11 @@ export default function AuthModal({
   const handleGoogleSignIn = async () => {
     if (googleLoading || loading) return
     setError('')
+    if (/FBAN|FBAV|Instagram|TikTok|musical_ly|Line\/|; wv\)/i.test(navigator.userAgent)) {
+      setError('Google blocks sign-in inside this in-app browser. Tap ⋮ → "Open in Chrome/Safari" and try again.')
+      setShake((n) => n + 1)
+      return
+    }
     setGoogleLoading(true)
     try {
       const cred = await signInWithPopup(auth, googleProvider)
