@@ -281,7 +281,7 @@ export default function MusicHub() {
   useEffect(() => {
     const g = graph.current
     if (!g) return
-    g.bass.gain.value = eq.bass; g.mid.gain.value = eq.mid; g.treb.gain.value = eq.treb; g.gain.value = eq.vol / 100
+    g.bass.gain.value = eq.bass; g.mid.gain.value = eq.mid; g.treb.gain.value = eq.treb; g.gain.gain.value = eq.vol / 100
   }, [eq, fx])
   useEffect(() => { write(LS.eq, eq) }, [eq])
 
