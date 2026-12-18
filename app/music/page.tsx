@@ -180,6 +180,7 @@ export default function MusicHub() {
   const skipSuggest = useRef(false)
   const graph = useRef<Graph | null>(null)
   const fxRef = useRef(false)
+  const mergedRef = useRef(false)
 
   const [query, setQuery] = useState('')
   const [sugg, setSugg] = useState<string[]>([])
@@ -223,9 +224,13 @@ export default function MusicHub() {
       }, i * 350))
   }, [])
 
-  // Fallback so "Most Searched" is never empty on a fresh database
+  // Fallback so "Most Searched" is never empty on a fresh database (runs once)
   useEffect(() => {
-    if (trending && trending.length < 3 && shelves.sinhala?.length) setTrending((p) => [...(p || []), ...shelves.sinhala.filter((s) => !(p || []).some((x) => x.id === s.id))])
+    if (mergedRef.current) return
+    if (trending && trending.length < 3 && shelves.sinhala?.length) {
+      mergedRef.current = true
+      setTrending((p) => [...(p || []), ...shelves.sinhala.filter((s) => !(p || []).some((x) => x.id === s.id))])
+    }
   }, [trending, shelves.sinhala])
 
   /* ---- suggestions ---- */
