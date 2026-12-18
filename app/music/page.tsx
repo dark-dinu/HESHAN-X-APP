@@ -7,18 +7,25 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEven
 type Track = { id: string; title: string; artist: string; views?: string; duration?: string; thumbnail?: string; url: string; searchCount?: number }
 type Stream = Track & { src: string; saveToken?: string }
 type Repeat = 'off' | 'all' | 'one'
+type EQ = { bass: number; mid: number; treb: number; vol: number; preset: string }
+type Graph = { ctx: AudioContext; bass: BiquadFilterNode; mid: BiquadFilterNode; treb: BiquadFilterNode; gain: GainNode; an: AnalyserNode }
 
 const SHELVES = [
   { id: 'sinhala', title: 'Sinhala Top Hits', q: 'Sinhala Trending Songs 2026' },
   { id: 'dilu', title: 'DILU Beats', q: 'DILU Beats' },
   { id: 'global', title: 'Global Viral', q: 'Ed Sheeran The Weeknd Top Hits' },
 ]
-const LS = { liked: 'heshan_liked_tracks', recent: 'heshan_recent_tracks' }
+const PRESETS: Record<string, [number, number, number]> = {
+  Flat: [0, 0, 0], 'Bass Boost': [8, 0, 2], 'Super Bass': [12, -1, 3], Vocal: [-3, 5, 2], Treble: [-2, 1, 9], Party: [9, 2, 6],
+}
+const LS = { liked: 'heshan_liked_tracks', recent: 'heshan_recent_tracks', eq: 'heshan_eq_v1' }
 
 const read = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) || '') as T } catch { return d } }
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 const clock = (s: number) => (Number.isFinite(s) && s >= 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00')
 const post = (body: unknown) => fetch('/api/music/trending', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {})
+const vid = (t: Track) => (/^[\w-]{11}$/.test(t.id) ? t.id : '')
+const hd = (t: Track) => (vid(t) ? `https://i.ytimg.com/vi/${vid(t)}/hq720.jpg` : t.thumbnail || '')
 
 // Resolved-stream cache (20 min) so replays and "next track" start instantly
 const cache = new Map<string, { at: number; s: Stream }>()
@@ -42,23 +49,30 @@ async function resolve(t: Track): Promise<Stream> {
 const I = ({ d, size = 20, fill }: { d: ReactNode; size?: number; fill?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
 )
-const Play = (p: { size?: number }) => <I {...p} fill d={<path d="M7 4.5v15l13-7.5-13-7.5Z" />} />
-const Pause = (p: { size?: number }) => <I {...p} fill d={<><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></>} />
-const Next = (p: { size?: number }) => <I {...p} fill d={<><path d="m5 4 10 8-10 8V4Z" /><path d="M19 5v14" stroke="currentColor" fill="none" /></>} />
-const Prev = (p: { size?: number }) => <I {...p} fill d={<><path d="M19 4 9 12l10 8V4Z" /><path d="M5 5v14" stroke="currentColor" fill="none" /></>} />
+type P = { size?: number }
+const Play = (p: P) => <I {...p} fill d={<path d="M7 4.5v15l13-7.5-13-7.5Z" />} />
+const Pause = (p: P) => <I {...p} fill d={<><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></>} />
+const Next = (p: P) => <I {...p} fill d={<><path d="m5 4 10 8-10 8V4Z" /><path d="M19 5v14" stroke="currentColor" fill="none" /></>} />
+const Prev = (p: P) => <I {...p} fill d={<><path d="M19 4 9 12l10 8V4Z" /><path d="M5 5v14" stroke="currentColor" fill="none" /></>} />
 const Heart = ({ on, size }: { on?: boolean; size?: number }) => <I size={size} fill={on} d={<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11Z" />} />
-const Dl = (p: { size?: number }) => <I {...p} d={<path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16" />} />
-const Search = (p: { size?: number }) => <I {...p} d={<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>} />
-const Shuffle = (p: { size?: number }) => <I {...p} d={<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />} />
+const Dl = (p: P) => <I {...p} d={<path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16" />} />
+const Share = (p: P) => <I {...p} d={<><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></>} />
+const Search = (p: P) => <I {...p} d={<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>} />
+const Shuffle = (p: P) => <I {...p} d={<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />} />
 const Repeat1 = ({ one, size }: { one?: boolean; size?: number }) => <I size={size} d={<><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" />{one && <path d="M11 10h1v4" />}</>} />
-const Down = (p: { size?: number }) => <I {...p} d={<path d="m6 9 6 6 6-6" />} />
-const Flame = (p: { size?: number }) => <I {...p} d={<path d="M12 22c4 0 7-3 7-7 0-3-2-5-3-7-1 2-2 3-3 3 0-4-2-7-5-9 0 4-3 6-3 11 0 5 3 9 7 9Z" />} />
+const Down = (p: P) => <I {...p} d={<path d="m6 9 6 6 6-6" />} />
+const Flame = (p: P) => <I {...p} d={<path d="M12 22c4 0 7-3 7-7 0-3-2-5-3-7-1 2-2 3-3 3 0-4-2-7-5-9 0 4-3 6-3 11 0 5 3 9 7 9Z" />} />
+const Sliders = (p: P) => <I {...p} d={<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />} />
 
 /* ------------------------------------------------------------------ */
 /*  Small components                                                   */
 /* ------------------------------------------------------------------ */
-function Cover({ src, size, cls = '' }: { src?: string; size?: number; cls?: string }) {
-  return src ? <img className={`cv ${cls}`} src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" width={size} height={size} /> : <span className={`cv ph ${cls}`} />
+function Thumb({ t, cls = '' }: { t: Track; cls?: string }) {
+  const [src, setSrc] = useState(hd(t))
+  useEffect(() => setSrc(hd(t)), [t.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!src) return <span className={`im ph ${cls}`} />
+  return <img className={`im ${cls}`} src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+    onError={() => setSrc((s) => (s !== t.thumbnail && t.thumbnail ? t.thumbnail : ''))} />
 }
 
 // Owns its own state, so audio time updates never re-render the page
@@ -74,7 +88,7 @@ function Progress({ audio, full }: { audio: React.RefObject<HTMLAudioElement | n
     return () => { a.removeEventListener('timeupdate', up); a.removeEventListener('loadedmetadata', up) }
   }, [audio])
   const pct = d > 0 ? (t / d) * 100 : 0
-  if (!full) return <div className="mini-bar"><i style={{ width: `${pct}%` }} /></div>
+  if (!full) return <div className="bar"><i style={{ width: `${pct}%` }} /></div>
   return (
     <div className="seek">
       <input type="range" min={0} max={d || 0} step={0.5} value={t} aria-label="Seek" style={{ ['--p' as any]: `${pct}%` }}
@@ -84,28 +98,78 @@ function Progress({ audio, full }: { audio: React.RefObject<HTMLAudioElement | n
   )
 }
 
-type RowProps = { t: Track; n?: number; cur: boolean; playing: boolean; loading: boolean; liked: boolean; busyDl: boolean; onPlay: () => void; onLike: (e: RME, t: Track) => void; onDl: (e: RME, t: Track) => void; badge?: string }
-const Row = memo(function Row({ t, n, cur, playing, loading, liked, busyDl, onPlay, onLike, onDl, badge }: RowProps) {
+// Audio-reactive bars when Sound FX is on, CSS animated bars otherwise
+function Viz({ an, playing }: { an: AnalyserNode | null; playing: boolean }) {
+  const cv = useRef<HTMLCanvasElement | null>(null)
+  useEffect(() => {
+    const c = cv.current
+    if (!c || !an || !playing) return
+    const g = c.getContext('2d')!
+    const data = new Uint8Array(an.frequencyBinCount)
+    let raf = 0
+    const draw = () => {
+      an.getByteFrequencyData(data)
+      const W = c.width, H = c.height, n = 36, w = W / n
+      g.clearRect(0, 0, W, H)
+      for (let i = 0; i < n; i++) {
+        const v = data[Math.floor((i / n) * data.length * 0.8)] / 255
+        const h = Math.max(4, v * H)
+        g.fillStyle = `hsl(${140 - v * 60},90%,${50 + v * 15}%)`
+        g.fillRect(i * w + 2, H - h, w - 4, h)
+      }
+      raf = requestAnimationFrame(draw)
+    }
+    draw()
+    return () => cancelAnimationFrame(raf)
+  }, [an, playing])
+  if (an) return <canvas ref={cv} className="viz" width={720} height={90} />
+  return <div className={`viz css${playing ? ' on' : ''}`}>{Array.from({ length: 28 }, (_, i) => <u key={i} style={{ animationDelay: `${(i * 97) % 700}ms`, animationDuration: `${600 + ((i * 53) % 500)}ms` }} />)}</div>
+}
+
+type CardProps = { t: Track; rank?: number; badge?: string; cur: boolean; playing: boolean; loading: boolean; liked: boolean; busyDl: boolean; audio: React.RefObject<HTMLAudioElement | null>; onPlay: () => void; onLike: (e: RME, t: Track) => void; onDl: (e: RME, t: Track) => void; onShare: (e: RME, t: Track) => void }
+const VCard = memo(function VCard({ t, rank, badge, cur, playing, loading, liked, busyDl, audio, onPlay, onLike, onDl, onShare }: CardProps) {
   return (
-    <div className={`row${cur ? ' cur' : ''}`} onClick={onPlay} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onPlay()}>
-      {n != null && <span className={`rk${n <= 3 ? ' top' : ''}`}>{n}</span>}
-      <span className="cvw"><Cover src={t.thumbnail} size={48} />{loading ? <b className="sp" /> : cur && playing ? <b className="eq"><u /><u /><u /></b> : null}</span>
-      <span className="meta"><b>{t.title}</b><small>{t.artist}{badge ? ` • ${badge}` : ''}</small></span>
-      <span className="dur">{t.duration || ''}</span>
-      <button className={`ib${liked ? ' on' : ''}`} onClick={(e) => onLike(e, t)} aria-label="Like"><Heart on={liked} size={18} /></button>
-      <button className="ib" onClick={(e) => onDl(e, t)} aria-label="Download MP3" disabled={busyDl}>{busyDl ? <b className="sp" /> : <Dl size={18} />}</button>
-    </div>
+    <article className={`vc${cur ? ' cur' : ''}${cur && playing ? ' on' : ''}`}>
+      <div className="th" onClick={onPlay} role="button" tabIndex={0} aria-label={`Play ${t.title}`} onKeyDown={(e) => e.key === 'Enter' && onPlay()}>
+        <Thumb t={t} />
+        <span className="shade" />
+        {rank != null && <span className={`rank${rank <= 3 ? ' top' : ''}`}>#{rank}</span>}
+        {t.duration && <span className="tm">{t.duration}</span>}
+        <span className="ov">
+          {loading ? <b className="sp" /> : (
+            <i className="pbtn">{cur && playing ? <Pause size={26} /> : <Play size={26} />}</i>
+          )}
+        </span>
+        {cur && playing && <span className="eqb"><u /><u /><u /><u /></span>}
+        {cur && <Progress audio={audio} />}
+      </div>
+      <div className="inf">
+        <b title={t.title}>{t.title}</b>
+        <small>{t.artist}{badge ? ` • ${badge}` : t.views ? ` • ${t.views}` : ''}</small>
+      </div>
+      <div className="act">
+        <button className={liked ? 'on' : ''} onClick={(e) => onLike(e, t)} aria-label="Like"><Heart on={liked} size={18} /><span>{liked ? 'Liked' : 'Like'}</span></button>
+        <button className="dl" onClick={(e) => onDl(e, t)} disabled={busyDl} aria-label="Download MP3">{busyDl ? <b className="sp" /> : <Dl size={18} />}<span>MP3</span></button>
+        <button onClick={(e) => onShare(e, t)} aria-label="Share"><Share size={17} /><span>Share</span></button>
+      </div>
+    </article>
   )
 })
 
-const Card = memo(function Card({ t, cur, playing, onPlay }: { t: Track; cur: boolean; playing: boolean; onPlay: () => void }) {
+const SkCard = () => <div className="vc sk"><div className="th" /><div className="inf"><b /><small /></div></div>
+
+function Section({ title, icon, list, render, cls = '', max = 6 }: { title: string; icon?: ReactNode; list?: Track[]; render: (t: Track, i: number) => ReactNode; cls?: string; max?: number }) {
+  const [all, setAll] = useState(false)
   return (
-    <button className={`card${cur ? ' cur' : ''}`} onClick={onPlay}>
-      <span className="cardc"><Cover src={t.thumbnail} size={160} /><i className="pb">{cur && playing ? <Pause size={18} /> : <Play size={18} />}</i></span>
-      <b>{t.title}</b><small>{t.artist}</small>
-    </button>
+    <section className={`sec ${cls}`}>
+      <h2>{icon}{title}</h2>
+      <div className="grid">
+        {list ? (all ? list : list.slice(0, max)).map(render) : Array.from({ length: 3 }, (_, i) => <SkCard key={i} />)}
+      </div>
+      {list && list.length > max && <button className="more" onClick={() => setAll((v) => !v)}>{all ? 'Show less' : `Show all ${list.length}`}</button>}
+    </section>
   )
-})
+}
 
 /* ------------------------------------------------------------------ */
 /*  Page                                                               */
@@ -114,6 +178,8 @@ export default function MusicHub() {
   const audio = useRef<HTMLAudioElement | null>(null)
   const wrap = useRef<HTMLDivElement | null>(null)
   const skipSuggest = useRef(false)
+  const graph = useRef<Graph | null>(null)
+  const fxRef = useRef(false)
 
   const [query, setQuery] = useState('')
   const [sugg, setSugg] = useState<string[]>([])
@@ -134,12 +200,21 @@ export default function MusicHub() {
   const [repeat, setRepeat] = useState<Repeat>('all')
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
+  const [toast, setToast] = useState('')
+
+  const [fx, setFx] = useState(false)
+  const [an, setAn] = useState<AnalyserNode | null>(null)
+  const [eq, setEq] = useState<EQ>({ bass: 0, mid: 0, treb: 0, vol: 100, preset: 'Flat' })
+  const [fxOpen, setFxOpen] = useState(false)
 
   const likedIds = useMemo(() => new Set(liked.map((t) => t.id)), [liked])
+  const say = (m: string) => { setToast(m); setTimeout(() => setToast(''), 2200) }
 
   /* ---- initial data ---- */
   useEffect(() => {
     setLiked(read(LS.liked, [])); setRecent(read(LS.recent, []))
+    const saved = read<EQ | null>(LS.eq, null)
+    if (saved) setEq(saved)
     fetch('/api/music/trending', { cache: 'no-store' }).then((r) => r.json()).then((d) => setTrending(Array.isArray(d?.tracks) ? d.tracks : [])).catch(() => setTrending([]))
     SHELVES.forEach((s, i) =>
       setTimeout(() => {
@@ -170,12 +245,53 @@ export default function MusicHub() {
     return () => document.removeEventListener('mousedown', h)
   }, [])
 
+  /* ---- Sound FX (Web Audio equalizer) ---- */
+  const srcFor = (s: Stream) => (fxRef.current && s.saveToken ? `/api/music/play?t=${encodeURIComponent(s.saveToken)}` : s.src)
+
+  const buildGraph = () => {
+    if (graph.current) return graph.current
+    const a = audio.current!
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)()
+    const node = ctx.createMediaElementSource(a)
+    const f = (type: BiquadFilterType, freq: number) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = freq; return b }
+    const bass = f('lowshelf', 90), mid = f('peaking', 1200), treb = f('highshelf', 8000)
+    mid.Q.value = 0.9
+    const comp = ctx.createDynamicsCompressor() // keeps big bass boosts from clipping
+    comp.threshold.value = -14; comp.ratio.value = 4
+    const gain = ctx.createGain(), an2 = ctx.createAnalyser()
+    an2.fftSize = 256; an2.smoothingTimeConstant = 0.8
+    node.connect(bass); bass.connect(mid); mid.connect(treb); treb.connect(comp); comp.connect(gain); gain.connect(an2); an2.connect(ctx.destination)
+    graph.current = { ctx, bass, mid, treb, gain, an: an2 }
+    setAn(an2)
+    return graph.current
+  }
+
+  const enableFx = async () => {
+    const a = audio.current
+    if (!a) return
+    if (!cur?.saveToken) { say('Play a song first, then enable Sound FX'); return }
+    fxRef.current = true; setFx(true)
+    const t = a.currentTime, was = !a.paused
+    a.src = srcFor(cur) // same-origin first, then attach the graph
+    a.currentTime = t
+    try { buildGraph(); await graph.current!.ctx.resume() } catch { say('Sound FX is not supported on this browser'); fxRef.current = false; setFx(false); return }
+    if (was) a.play().catch(() => {})
+  }
+
+  useEffect(() => {
+    const g = graph.current
+    if (!g) return
+    g.bass.gain.value = eq.bass; g.mid.gain.value = eq.mid; g.treb.gain.value = eq.treb; g.gain.value = eq.vol / 100
+  }, [eq, fx])
+  useEffect(() => { write(LS.eq, eq) }, [eq])
+
   /* ---- playback ---- */
   const startStream = useCallback((s: Stream) => {
     setCur(s)
     const a = audio.current
     if (!a) return
-    a.src = s.src
+    a.src = srcFor(s)
+    graph.current?.ctx.resume()
     a.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
     setRecent((p) => { const n = [s, ...p.filter((x) => x.id !== s.id)].slice(0, 12); write(LS.recent, n); return n })
     post({ action: 'record_play', track: s })
@@ -209,7 +325,7 @@ export default function MusicHub() {
   useEffect(() => {
     if (!cur || !('mediaSession' in navigator)) return
     const ms = navigator.mediaSession
-    ms.metadata = new MediaMetadata({ title: cur.title, artist: cur.artist, album: 'HESHAN OFC Music Hub', artwork: cur.thumbnail ? [{ src: cur.thumbnail, sizes: '480x360', type: 'image/jpeg' }] : [] })
+    ms.metadata = new MediaMetadata({ title: cur.title, artist: cur.artist, album: 'HESHAN OFC Music Hub', artwork: [{ src: hd(cur), sizes: '1280x720', type: 'image/jpeg' }] })
     ms.setActionHandler('play', () => audio.current?.play())
     ms.setActionHandler('pause', () => audio.current?.pause())
     ms.setActionHandler('previoustrack', () => stepRef.current(-1))
@@ -248,23 +364,22 @@ export default function MusicHub() {
       a.href = s.saveToken ? `/api/stream?t=${encodeURIComponent(s.saveToken)}` : s.src
       a.download = `${s.title}.mp3`; a.rel = 'noopener'
       document.body.appendChild(a); a.click(); a.remove()
+      say('Download started ⬇')
     } catch (er: any) { setError(er?.message || 'Download failed.') } finally { setDlId('') }
   }, [])
 
-  const rowOf = (t: Track, list: Track[], n?: number, badge?: string) => (
-    <Row key={t.id} t={t} n={n} badge={badge} cur={cur?.id === t.id} playing={playing} loading={loadingId === t.id} liked={likedIds.has(t.id)} busyDl={dlId === t.id}
-      onPlay={() => play(t, list)} onLike={like} onDl={download} />
-  )
-  const shelf = (title: string, list?: Track[]) => (
-    <section className="sec" key={title}>
-      <h2>{title}</h2>
-      <div className="hs">
-        {list ? list.map((t) => <Card key={t.id} t={t} cur={cur?.id === t.id} playing={playing} onPlay={() => play(t, list)} />) : Array.from({ length: 6 }, (_, i) => <span key={i} className="card sk" />)}
-      </div>
-    </section>
-  )
+  const share = useCallback(async (e: RME, t: Track) => {
+    e.stopPropagation()
+    try {
+      if (navigator.share) await navigator.share({ title: t.title, text: `${t.title} – ${t.artist}`, url: location.origin + '/music' })
+      else { await navigator.clipboard.writeText(`${t.title} – ${t.artist}\n${location.origin}/music`); say('Link copied') }
+    } catch {}
+  }, [])
 
-  const mostSearched = trending?.slice(0, 15)
+  const cardOf = (t: Track, list: Track[], rank?: number, badge?: string) => (
+    <VCard key={t.id} t={t} rank={rank} badge={badge} audio={audio} cur={cur?.id === t.id} playing={playing} loading={loadingId === t.id}
+      liked={likedIds.has(t.id)} busyDl={dlId === t.id} onPlay={() => play(t, list)} onLike={like} onDl={download} onShare={share} />
+  )
 
   return (
     <div className="mh">
@@ -294,36 +409,35 @@ export default function MusicHub() {
 
       {tab === 'liked' ? (
         <section className="sec"><h2>Liked Songs</h2>
-          {liked.length ? <div className="list">{liked.map((t) => rowOf(t, liked))}</div> : <p className="empty">Tap ♥ on any song to save it here.</p>}
+          {liked.length ? <div className="grid">{liked.map((t) => cardOf(t, liked))}</div> : <p className="empty">Tap ♥ on any song to save it here.</p>}
         </section>
       ) : (
         <>
           {(searching || results) && (
-            <section className="sec"><h2>{searching ? 'Searching…' : `Results for “${query}”`}</h2>
-              <div className="list">{searching ? Array.from({ length: 6 }, (_, i) => <span key={i} className="row sk" />) : results!.map((t) => rowOf(t, results!))}</div>
-            </section>
+            <Section title={searching ? 'Searching…' : `Results for “${query}”`} list={searching ? undefined : results!} max={12} render={(t) => cardOf(t, results!)} />
           )}
           {!results && !searching && (
             <>
-              {recent.length > 0 && shelf('Recently Played', recent)}
-              {SHELVES.map((s) => shelf(s.title, shelves[s.id]?.length ? shelves[s.id] : shelves[s.id] ? [] : undefined))}
+              {recent.length > 0 && <Section title="Recently Played" list={recent} render={(t) => cardOf(t, recent)} />}
+              {SHELVES.map((s) => {
+                const l = shelves[s.id]
+                return <Section key={s.id} title={s.title} list={l} render={(t) => cardOf(t, l!)} />
+              })}
             </>
           )}
         </>
       )}
 
       {/* Most searched songs – always at the bottom */}
-      <section className="sec ms">
-        <h2><Flame size={20} /> Most Searched on HESHAN OFC</h2>
-        {mostSearched === undefined || trending === null
-          ? <div className="list">{Array.from({ length: 5 }, (_, i) => <span key={i} className="row sk" />)}</div>
-          : <div className="list">{mostSearched.map((t, i) => rowOf(t, mostSearched, i + 1, t.searchCount ? `${t.searchCount} searches` : t.views))}</div>}
-      </section>
+      <Section cls="ms" title="Most Searched on HESHAN OFC" icon={<Flame size={22} />} max={9} list={trending?.slice(0, 18)}
+        render={(t) => cardOf(t, trending!, (trending || []).findIndex((x) => x.id === t.id) + 1, t.searchCount ? `${t.searchCount} searches` : undefined)} />
+
+      {toast && <div className="toast" role="status">{toast}</div>}
 
       {/* Mini player */}
-      {cur && (
+      {cur && !open && (
         <div className="mini" onClick={() => setOpen(true)}>
-          <Cover src={cur.thumbnail} size={44} />
+          <span className="mth"><Thumb t={cur} /></span>
           <span className="meta"><b>{cur.title}</b><small>{cur.artist}</small></span>
           <button className={`ib${likedIds.has(cur.id) ? ' on' : ''}`} onClick={(e) => like(e, cur)} aria-label="Like"><Heart on={likedIds.has(cur.id)} /></button>
           <button className="pp" onClick={(e) => { e.stopPropagation(); audio.current?.paused ? audio.current.play() : audio.current?.pause() }} aria-label="Play/Pause">{playing ? <Pause /> : <Play />}</button>
@@ -334,24 +448,62 @@ export default function MusicHub() {
       {/* Full-screen player */}
       {cur && open && (
         <div className="np" role="dialog" aria-label="Now playing">
-          <div className="npbg" style={{ backgroundImage: cur.thumbnail ? `url(${cur.thumbnail})` : undefined }} />
+          <div className="npbg" style={{ backgroundImage: `url(${hd(cur)})` }} />
           <div className="npin">
-            <button className="ib" onClick={() => setOpen(false)} aria-label="Close"><Down size={26} /></button>
-            <Cover src={cur.thumbnail} size={320} cls="big" />
+            <div className="nptop"><button className="ib" onClick={() => setOpen(false)} aria-label="Close"><Down size={28} /></button><span>NOW PLAYING</span><i /></div>
+            <div className={`art${playing ? ' on' : ''}`}>
+              <Thumb t={cur} />
+              <span className="shade" />
+              <Viz an={an} playing={playing} />
+            </div>
             <div className="npt"><span><b>{cur.title}</b><small>{cur.artist}</small></span>
               <button className={`ib${likedIds.has(cur.id) ? ' on' : ''}`} onClick={(e) => like(e, cur)}><Heart on={likedIds.has(cur.id)} size={24} /></button></div>
             <Progress audio={audio} full />
             <div className="ctl">
               <button className={`ib${shuffle ? ' g' : ''}`} onClick={() => setShuffle((s) => !s)} aria-label="Shuffle"><Shuffle /></button>
-              <button className="ib" onClick={() => step(-1)} aria-label="Previous"><Prev size={26} /></button>
-              <button className="pp big" onClick={() => (audio.current?.paused ? audio.current.play() : audio.current?.pause())}>{loadingId ? <b className="sp" /> : playing ? <Pause size={28} /> : <Play size={28} />}</button>
-              <button className="ib" onClick={() => step(1)} aria-label="Next"><Next size={26} /></button>
+              <button className="ib" onClick={() => step(-1)} aria-label="Previous"><Prev size={28} /></button>
+              <button className="pp big" onClick={() => (audio.current?.paused ? audio.current.play() : audio.current?.pause())}>{loadingId ? <b className="sp" /> : playing ? <Pause size={30} /> : <Play size={30} />}</button>
+              <button className="ib" onClick={() => step(1)} aria-label="Next"><Next size={28} /></button>
               <button className={`ib${repeat !== 'off' ? ' g' : ''}`} onClick={() => setRepeat((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'))} aria-label="Repeat"><Repeat1 one={repeat === 'one'} /></button>
             </div>
-            <button className="dlbig" onClick={() => download(null, cur)} disabled={dlId === cur.id}><Dl size={18} /> {dlId === cur.id ? 'Preparing…' : 'Download MP3 (320kbps)'}</button>
+
+            <div className="btns">
+              <button className="dlbig" onClick={() => download(null, cur)} disabled={dlId === cur.id}><Dl size={18} /> {dlId === cur.id ? 'Preparing…' : 'Download MP3'}</button>
+              <button className={`fxb${fxOpen ? ' on' : ''}`} onClick={() => setFxOpen((v) => !v)}><Sliders size={18} /> Sound</button>
+            </div>
+
+            {fxOpen && (
+              <div className="fx">
+                {!fx ? (
+                  <>
+                    <p>🎚️ Bass, Mid & Treble පාලනය කරන්න Sound FX on කරන්න. (සින්දුව අපේ server හරහා stream වෙනවා.)</p>
+                    <button className="dlbig" onClick={enableFx}>Enable Sound FX</button>
+                  </>
+                ) : (
+                  <>
+                    <div className="pre">{Object.keys(PRESETS).map((k) => (
+                      <button key={k} className={eq.preset === k ? 'on' : ''} onClick={() => setEq((e) => ({ ...e, bass: PRESETS[k][0], mid: PRESETS[k][1], treb: PRESETS[k][2], preset: k }))}>{k}</button>
+                    ))}</div>
+                    {([['bass', '🔊 Bass', -12, 12], ['mid', '🎤 Mid / Vocal', -12, 12], ['treb', '✨ Treble', -12, 12], ['vol', '🔈 Volume', 0, 150]] as const).map(([k, label, mn, mx]) => (
+                      <label key={k} className="sl"><span>{label}<em>{k === 'vol' ? `${eq.vol}%` : `${eq[k] > 0 ? '+' : ''}${eq[k]} dB`}</em></span>
+                        <input type="range" min={mn} max={mx} step={1} value={eq[k]} style={{ ['--p' as any]: `${((eq[k] - mn) / (mx - mn)) * 100}%` }}
+                          onChange={(e) => setEq((v) => ({ ...v, [k]: Number(e.target.value), preset: 'Custom' }))} />
+                      </label>
+                    ))}
+                    <button className="rst" onClick={() => setEq({ bass: 0, mid: 0, treb: 0, vol: 100, preset: 'Flat' })}>Reset</button>
+                  </>
+                )}
+              </div>
+            )}
+
             {queue.length > 1 && (
               <div className="q"><h3>Up next</h3>
-                {(() => { const i = queue.findIndex((t) => t.id === cur.id); return queue.slice(i + 1, i + 9).map((t) => rowOf(t, queue)) })()}
+                {(() => {
+                  const i = queue.findIndex((t) => t.id === cur.id)
+                  return queue.slice(i + 1, i + 9).map((t) => (
+                    <button key={t.id} className="qi" onClick={() => play(t)}><span className="qth"><Thumb t={t} /></span><span className="meta"><b>{t.title}</b><small>{t.artist}</small></span><span className="dur">{t.duration}</span></button>
+                  ))
+                })()}
               </div>
             )}
           </div>
@@ -362,79 +514,110 @@ export default function MusicHub() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Styles (GPU-friendly: transform/opacity only for animation)        */
+/*  Styles – animations use transform/opacity only (GPU friendly)       */
 /* ------------------------------------------------------------------ */
 const CSS = `
-.mh{--g:#1ed760;--bg:rgba(255,255,255,.06);--tx2:#a1a8b8;max-width:820px;margin:0 auto;padding:6px 14px 130px;color:#fff}
+.mh{--g:#1ed760;--bg:rgba(255,255,255,.06);--tx2:#a1a8b8;max-width:1120px;margin:0 auto;padding:6px 14px 140px;color:#fff}
 .mh *{box-sizing:border-box}.mh button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.top h1{margin:8px 0 2px;font-size:30px;font-weight:900;letter-spacing:-.02em;background:linear-gradient(90deg,#1ed760,#7cf0a8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.top h1{margin:8px 0 2px;font-size:32px;font-weight:900;letter-spacing:-.02em;background:linear-gradient(90deg,#1ed760,#7cf0a8);-webkit-background-clip:text;background-clip:text;color:transparent}
 .top p{margin:0 0 14px;color:var(--tx2);font-size:13px}
-.sbox{position:relative;z-index:5}
-.sbox form{display:flex;align-items:center;gap:10px;padding:0 14px;height:50px;border-radius:999px;background:#fff;color:#0b0f19}
+.sbox{position:relative;z-index:5;max-width:640px}
+.sbox form{display:flex;align-items:center;gap:10px;padding:0 16px;height:52px;border-radius:999px;background:#fff;color:#0b0f19;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .sbox input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:15px;color:#0b0f19;font-weight:600}
 .sbox .x{color:#64748b;font-size:14px}
-.sg{position:absolute;left:0;right:0;top:56px;margin:0;padding:6px;list-style:none;border-radius:16px;background:#181b26;border:1px solid rgba(255,255,255,.1);box-shadow:0 18px 40px rgba(0,0,0,.5)}
+.sg{position:absolute;left:0;right:0;top:58px;margin:0;padding:6px;list-style:none;border-radius:16px;background:#181b26;border:1px solid rgba(255,255,255,.1);box-shadow:0 18px 40px rgba(0,0,0,.5)}
 .sg button{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;border-radius:10px;text-align:left;font-size:14px;color:#e2e8f0}
 .sg button:active,.sg button:hover{background:var(--bg)}
 .chips{display:flex;gap:8px;margin:14px 0 4px}
 .chips button{padding:8px 16px;border-radius:999px;background:var(--bg);font-size:13px;font-weight:700}
 .chips button.on{background:#fff;color:#0b0f19}.chips em{font-style:normal;margin-left:4px;opacity:.7}
 .err{margin:10px 0;padding:10px 14px;border-radius:12px;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.35);color:#fca5a5;font-size:13px}
-.sec{margin-top:26px}.sec h2{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:20px;font-weight:800;letter-spacing:-.01em}
-.ms h2{color:#ffb454}
-.empty{color:var(--tx2);font-size:14px}
-.hs{display:flex;gap:14px;overflow-x:auto;margin:0 -14px;padding:2px 14px 8px;scroll-snap-type:x proximity;scrollbar-width:none}.hs::-webkit-scrollbar{display:none}
-.card{flex:none;width:148px;text-align:left;scroll-snap-align:start;display:block;padding:10px;border-radius:14px;transition:background .2s,transform .15s}
-.card:hover{background:var(--bg)}.card:active{transform:scale(.97)}
-.card b{display:block;margin-top:10px;font-size:13.5px;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
-.card small{display:block;margin-top:3px;font-size:12px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card.cur b{color:var(--g)}
-.cardc{position:relative;display:block}.cardc .cv{width:100%;height:auto;aspect-ratio:1;border-radius:10px;box-shadow:0 8px 20px rgba(0,0,0,.4)}
-.pb{position:absolute;right:8px;bottom:8px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--g);color:#000;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;font-style:normal}
-.card:hover .pb,.card.cur .pb{opacity:1;transform:none}
-@media (hover:none){.pb{opacity:1;transform:none;width:34px;height:34px}}
-.cv{display:block;object-fit:cover;background:#1c2030;border-radius:8px}.cv.ph{aspect-ratio:1}
-.list{display:flex;flex-direction:column}
-.row{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;cursor:pointer;content-visibility:auto;contain-intrinsic-size:64px;transition:background .15s}
-.row:hover{background:var(--bg)}.row:active{background:rgba(255,255,255,.1)}
-.rk{width:22px;text-align:center;font-weight:800;font-size:15px;color:var(--tx2);flex:none}.rk.top{color:#ffb454}
-.cvw{position:relative;flex:none;width:48px;height:48px}.cvw .cv{width:48px;height:48px}
-.meta{flex:1;min-width:0;display:block}.meta b{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.meta small{display:block;margin-top:2px;font-size:12px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row.cur .meta b{color:var(--g)}
-.dur{font-size:12px;color:var(--tx2);font-variant-numeric:tabular-nums}
-@media (max-width:420px){.dur{display:none}}
-.ib{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--tx2);flex:none;transition:color .15s,transform .15s}
-.ib:active{transform:scale(.88)}.ib.on{color:#ff4d6d}.ib.g{color:var(--g)}.ib:disabled{opacity:.6}
-.sk{display:block;height:64px;border-radius:12px;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.1),rgba(255,255,255,.05));background-size:200% 100%;animation:sh 1.2s linear infinite}
-.card.sk{width:148px;height:200px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:90;padding:10px 18px;border-radius:999px;background:#fff;color:#000;font-size:13px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .25s}
+@keyframes pop{from{opacity:0;transform:translate(-50%,10px)}}
+.sec{margin-top:30px}.sec h2{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:22px;font-weight:800;letter-spacing:-.01em}
+.ms h2{color:#ffb454}.empty{color:var(--tx2);font-size:14px}
+.more{display:block;margin:14px auto 0;padding:9px 22px;border-radius:999px;background:var(--bg);font-size:13px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:22px 16px}
+/* --- YouTube-size video card --- */
+.vc{display:flex;flex-direction:column;gap:10px;content-visibility:auto;contain-intrinsic-size:320px}
+.th{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#151926;cursor:pointer;isolation:isolate;box-shadow:0 8px 24px rgba(0,0,0,.35);transition:transform .25s}
+.th:hover{transform:translateY(-3px)}.th:active{transform:scale(.985)}
+.im{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s}
+.th:hover .im{transform:scale(1.05)}
+.shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 40%,rgba(0,0,0,.65));pointer-events:none}
+.tm{position:absolute;right:8px;bottom:10px;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.78);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.rank{position:absolute;left:10px;top:10px;min-width:34px;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.7);backdrop-filter:blur(6px);font-weight:900;font-size:13px;text-align:center}
+.rank.top{background:linear-gradient(135deg,#ffd45c,#ff8a3d);color:#1a0f00}
+.ov{position:absolute;inset:0;display:grid;place-items:center}
+.pbtn{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:rgba(30,215,96,.95);color:#000;font-style:normal;box-shadow:0 8px 28px rgba(30,215,96,.45);opacity:0;transform:scale(.7);transition:opacity .2s,transform .25s cubic-bezier(.3,1.6,.5,1)}
+.th:hover .pbtn,.vc.cur .pbtn{opacity:1;transform:none}
+@media (hover:none){.pbtn{opacity:.95;transform:none;width:54px;height:54px}}
+.vc.on .pbtn{opacity:0;transform:scale(.8)}.vc.on .th:hover .pbtn{opacity:1;transform:none}
+.vc.cur .th::after{content:"";position:absolute;inset:0;border-radius:16px;box-shadow:inset 0 0 0 3px var(--g);pointer-events:none;z-index:3}
+.vc.on .th::after{animation:ring 1.6s ease-in-out infinite}
+@keyframes ring{50%{opacity:.35}}
+.vc.on .im{animation:kb 14s ease-in-out infinite alternate}
+@keyframes kb{from{transform:scale(1)}to{transform:scale(1.14) translate(-1.5%,-1%)}}
+.eqb{position:absolute;left:12px;bottom:12px;display:flex;align-items:flex-end;gap:3px;height:22px;z-index:2}
+.eqb u{width:5px;height:100%;border-radius:2px;background:var(--g);transform-origin:bottom;animation:eq .8s ease-in-out infinite}
+.eqb u:nth-child(2){animation-delay:.15s}.eqb u:nth-child(3){animation-delay:.3s}.eqb u:nth-child(4){animation-delay:.45s}
+@keyframes eq{0%,100%{transform:scaleY(.2)}50%{transform:scaleY(1)}}
+.bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.18);z-index:4}.bar i{display:block;height:100%;background:var(--g);border-radius:0 2px 2px 0}
+.inf{padding:0 4px}.inf b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;font-weight:700;line-height:1.35}
+.inf small{display:block;margin-top:3px;font-size:12.5px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vc.cur .inf b{color:var(--g)}
+.act{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.act button{display:flex;align-items:center;justify-content:center;gap:6px;height:40px;border-radius:12px;background:var(--bg);font-size:12.5px;font-weight:700;color:#d6dbe8;transition:background .15s,transform .15s}
+.act button:active{transform:scale(.95)}.act button:hover{background:rgba(255,255,255,.11)}
+.act .on{color:#ff4d6d;background:rgba(255,77,109,.14)}.act .dl{background:rgba(30,215,96,.14);color:var(--g)}.act button:disabled{opacity:.6}
+.vc.sk .th{background:linear-gradient(90deg,#151926,#1f2538,#151926);background-size:200% 100%;animation:sh 1.2s linear infinite}
+.vc.sk b,.vc.sk small{display:block;height:14px;border-radius:6px;background:rgba(255,255,255,.07);margin-top:6px}.vc.sk small{width:50%}
 @keyframes sh{to{background-position:-200% 0}}
-.sp{display:block;width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:var(--g);animation:rot .7s linear infinite}
-.cvw .sp{position:absolute;inset:0;margin:auto;width:20px;height:20px;background:rgba(0,0,0,.5)}
+.sp{display:block;width:26px;height:26px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:var(--g);animation:rot .7s linear infinite}
+.act .sp{width:16px;height:16px;border-width:2px}
 @keyframes rot{to{transform:rotate(360deg)}}
-.eq{position:absolute;inset:0;border-radius:8px;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;gap:3px;padding:14px 0}
-.eq u{width:4px;background:var(--g);border-radius:2px;height:100%;transform-origin:bottom;animation:eq .9s ease-in-out infinite}
-.eq u:nth-child(2){animation-delay:.2s}.eq u:nth-child(3){animation-delay:.4s}
-@keyframes eq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(.9)}}
-/* mini player */
-.mini{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:16px;background:rgba(24,27,38,.96);border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 32px rgba(0,0,0,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);max-width:804px;margin:0 auto;overflow:hidden;cursor:pointer}
-.mini .cv{width:44px;height:44px;flex:none}
+/* --- mini player --- */
+.mini{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:18px;background:rgba(24,27,38,.96);border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 32px rgba(0,0,0,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);max-width:1000px;margin:0 auto;overflow:hidden;cursor:pointer}
+.mth{position:relative;flex:none;width:76px;aspect-ratio:16/9;border-radius:8px;overflow:hidden}
+.meta{flex:1;min-width:0;display:block;text-align:left}.meta b{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta small{display:block;margin-top:2px;font-size:12px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--tx2);flex:none;transition:color .15s,transform .15s}
+.ib:active{transform:scale(.88)}.ib.on{color:#ff4d6d}.ib.g{color:var(--g)}
 .pp{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#000;flex:none}.pp:active{transform:scale(.92)}
-.pp.big{width:66px;height:66px;background:var(--g)}
-.mini-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.1)}.mini-bar i{display:block;height:100%;background:var(--g)}
-/* full player */
-.np{position:fixed;inset:0;z-index:80;overflow-y:auto;background:#0b0f19;animation:up .28s cubic-bezier(.2,.8,.2,1)}
+.pp.big{width:70px;height:70px;background:var(--g);box-shadow:0 10px 30px rgba(30,215,96,.4)}
+.mini .bar{height:3px}
+/* --- full player --- */
+.np{position:fixed;inset:0;z-index:80;overflow-y:auto;background:#0b0f19;animation:up .3s cubic-bezier(.2,.8,.2,1)}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
-.npbg{position:fixed;inset:0;background-size:cover;background-position:center;filter:blur(60px) brightness(.4) saturate(1.4);transform:scale(1.3);opacity:.9}
-.npin{position:relative;max-width:460px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 22px calc(30px + env(safe-area-inset-bottom))}
-.big{width:100%;height:auto;aspect-ratio:1;border-radius:16px;margin:10px 0 22px;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.npbg{position:fixed;inset:0;background-size:cover;background-position:center;filter:blur(70px) brightness(.45) saturate(1.6);transform:scale(1.4);opacity:.9}
+.npin{position:relative;max-width:640px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) 18px calc(34px + env(safe-area-inset-bottom))}
+.nptop{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:.18em;color:var(--tx2);font-weight:800}.nptop i{width:40px}
+.art{position:relative;aspect-ratio:16/9;border-radius:20px;overflow:hidden;margin:8px 0 20px;box-shadow:0 30px 70px rgba(0,0,0,.65);transition:box-shadow .4s}
+.art.on{box-shadow:0 30px 80px rgba(30,215,96,.28),0 0 0 2px rgba(30,215,96,.5)}
+.art.on .im{animation:kb 16s ease-in-out infinite alternate}
+.viz{position:absolute;left:0;right:0;bottom:0;width:100%;height:64px;z-index:2}
+.viz.css{display:flex;align-items:flex-end;gap:3px;padding:0 10px 8px}
+.viz.css u{flex:1;height:100%;border-radius:2px;background:linear-gradient(0deg,#1ed760,#7cf0a8);transform:scaleY(.08);transform-origin:bottom}
+.viz.css.on u{animation:eq 700ms ease-in-out infinite}
 .npt{display:flex;align-items:center;gap:10px}.npt>span{flex:1;min-width:0}.npt b{display:block;font-size:21px;font-weight:800;line-height:1.25}.npt small{color:var(--tx2);font-size:14px}
 .seek{margin-top:16px}.seek div{display:flex;justify-content:space-between;font-size:11.5px;color:var(--tx2);margin-top:2px;font-variant-numeric:tabular-nums}
-.seek input{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:3px;outline:0;background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.22) var(--p))}
-.seek input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff}
-.seek input::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff}
+.seek input,.sl input{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:3px;outline:0;background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.22) var(--p))}
+.seek input::-webkit-slider-thumb,.sl input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff}
+.seek input::-moz-range-thumb,.sl input::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:#fff}
+.sl input{background:linear-gradient(90deg,var(--g) var(--p),rgba(255,255,255,.2) var(--p))}
 .ctl{display:flex;align-items:center;justify-content:space-between;margin:14px 0 18px}.ctl .ib{color:#fff}.ctl .ib.g{color:var(--g)}
-.dlbig{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;height:48px;border-radius:999px;background:var(--g);color:#000;font-weight:800;font-size:14.5px}.dlbig:disabled{opacity:.7}
+.btns{display:flex;gap:10px}
+.dlbig{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:50px;border-radius:999px;background:var(--g);color:#000;font-weight:800;font-size:14.5px}.dlbig:disabled{opacity:.7}
+.fxb{display:flex;align-items:center;gap:8px;padding:0 20px;height:50px;border-radius:999px;background:rgba(255,255,255,.1);font-weight:800;font-size:14px}.fxb.on{background:#fff;color:#000}
+.fx{margin-top:14px;padding:16px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);animation:pop2 .25s}
+@keyframes pop2{from{opacity:0;transform:translateY(8px)}}
+.fx p{margin:0 0 12px;font-size:13px;color:#cbd5e1;line-height:1.5}
+.pre{display:flex;gap:7px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}.pre::-webkit-scrollbar{display:none}
+.pre button{flex:none;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.1);font-size:12.5px;font-weight:700}.pre .on{background:var(--g);color:#000}
+.sl{display:block;margin:12px 0}.sl span{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:8px}.sl em{font-style:normal;color:var(--g)}
+.rst{display:block;margin:6px auto 0;padding:7px 18px;border-radius:999px;background:rgba(255,255,255,.1);font-size:12px;font-weight:700}
 .q{margin-top:26px}.q h3{margin:0 0 8px;font-size:15px}
-@media (prefers-reduced-motion:reduce){.np,.eq u,.sk,.sp{animation:none!important}}
+.qi{display:flex;align-items:center;gap:12px;width:100%;padding:7px;border-radius:12px}.qi:active,.qi:hover{background:var(--bg)}
+.qth{position:relative;flex:none;width:100px;aspect-ratio:16/9;border-radius:8px;overflow:hidden}.dur{font-size:12px;color:var(--tx2)}
+@media (prefers-reduced-motion:reduce){.np,.eqb u,.sp,.viz.css u,.vc.on .im,.art.on .im,.vc.on .th::after{animation:none!important}}
 `
