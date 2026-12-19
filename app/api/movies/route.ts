@@ -826,7 +826,7 @@ export async function GET(req: Request) {
             label: `Episode ${Number(episodeIndex) + 1} (Direct R2 Stream & DL)`,
             quality: 'HD MP4',
             size: 'Fast Server',
-            url: `/api/movies?action=stream&url=${encodeURIComponent(String(stream))}`,
+            url: String(fast || stream),
             directUrl: String(fast || stream),
             server: 'CartoonsLK R2',
             isStream: true,
