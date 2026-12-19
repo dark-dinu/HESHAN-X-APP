@@ -3,7 +3,9 @@ import mongoose from 'mongoose'
 import { User, createSessionToken, isOwnerEmail } from '@/lib/auth'
 
 const MONGODB_URI = process.env.MONGODB_URI || ''
-const FIREBASE_API_KEY = 'AIzaSyCcvPQLZ2oBm3YUISuuW2rraBVB_lK7ktc'
+const FIREBASE_API_KEY =
+  process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
+  'AIzaSyBFCmPPoJX1hpIUPnvOXk252irPUfIeW-M'
 
 async function ensureDb() {
   if (mongoose.connection.readyState >= 1) return
