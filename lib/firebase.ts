@@ -1,17 +1,52 @@
 import { initializeApp, getApps, getApp } from 'firebase/app'
-import { getAuth, GoogleAuthProvider } from 'firebase/auth'
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+} from 'firebase/auth'
+import { getAnalytics, isSupported } from 'firebase/analytics'
 
 const firebaseConfig = {
-  apiKey: "AIzaSyCbAyuOGFrqkzmv6tfFZFNTe57Mlcy_JK4",
-  authDomain: "gen-lang-client-0606922371.firebaseapp.com",
-  projectId: "gen-lang-client-0606922371",
-  storageBucket: "gen-lang-client-0606922371.firebasestorage.app",
-  messagingSenderId: "821889599169",
-  appId: "1:821889599169:web:8a470c5966cd9ba437f640",
-  measurementId: "G-R9DYHZ3ML0"
+  apiKey:
+    process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
+    'AIzaSyBFCmPPoJX1hpIUPnvOXk252irPUfIeW-M',
+  authDomain:
+    process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
+    'heshan-ofc-c85fe.firebaseapp.com',
+  projectId:
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'heshan-ofc-c85fe',
+  storageBucket:
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
+    'heshan-ofc-c85fe.firebasestorage.app',
+  messagingSenderId:
+    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '1076021045700',
+  appId:
+    process.env.NEXT_PUBLIC_FIREBASE_APP_ID ||
+    '1:1076021045700:web:3ab9c310b6cec12ad49c91',
+  measurementId:
+    process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || 'G-FKCXZ6S835',
 }
 
-const app = !getApps().length ? initializeApp(firebaseConfig) : getApp()
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig)
 export const auth = getAuth(app)
-export const googleProvider = new GoogleAuthProvider()
-googleProvider.setCustomParameters({ prompt: 'select_account' })
+
+if (typeof window !== 'undefined') {
+  isSupported().then((ok) => {
+    if (ok) getAnalytics(app)
+  })
+}
+
+export async function loginWithGoogle() {
+  const provider = new GoogleAuthProvider()
+  try {
+    const result = await signInWithPopup(auth, provider)
+    return result.user
+  } catch (err: any) {
+    if (err?.code === 'auth/popup-blocked') {
+      await signInWithRedirect(auth, provider)
+      return null
+    }
+    throw err
+  }
+}
