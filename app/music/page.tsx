@@ -62,7 +62,6 @@ const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 const clock = (s: number) => (Number.isFinite(s) && s >= 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00')
 const post = (body: unknown) => fetch('/api/music/trending', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {})
 const vid = (t: Track) => (/^[\w-]{11}$/.test(t.id) ? t.id : '')
-// hqdefault loads much faster than hq720 on mobile connections
 const fastThumb = (t: Track) => (vid(t) ? `https://i.ytimg.com/vi/${vid(t)}/hqdefault.jpg` : t.thumbnail || '')
 
 // Resolved-stream cache (30 min) so replays and "next track" start instantly
@@ -100,6 +99,7 @@ const Pause = (p: P) => <I {...p} fill d={<><rect x="6" y="4" width="4" height="
 const Next = (p: P) => <I {...p} fill d={<><path d="m5 4 10 8-10 8V4Z" /><path d="M19 5v14" stroke="currentColor" fill="none" /></>} />
 const Prev = (p: P) => <I {...p} fill d={<><path d="M19 4 9 12l10 8V4Z" /><path d="M5 5v14" stroke="currentColor" fill="none" /></>} />
 const Heart = ({ on, size }: { on?: boolean; size?: number }) => <I size={size} fill={on} d={<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11Z" />} />
+const HomeIcon = (p: P) => <I {...p} d={<><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></>} />
 const Dl = (p: P) => <I {...p} d={<path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16" />} />
 const Lock = (p: P) => <I {...p} d={<><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>} />
 const Share = (p: P) => <I {...p} d={<><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></>} />
@@ -285,13 +285,11 @@ export default function MusicHub() {
     const saved = read<EQ | null>(LS.eq, null)
     if (saved) setEq(saved)
 
-    // Check current user plan
     fetch('/api/auth', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d?.user) setUser(d.user) })
       .catch(() => {})
 
-    // Parallel load trending + all shelves
     fetch('/api/music/trending', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => setTrending(Array.isArray(d?.tracks) ? d.tracks : []))
@@ -394,7 +392,6 @@ export default function MusicHub() {
     setError('')
     setLoadingId(tr.id)
     if (list) setQueue(list)
-    // Open the player immediately with track metadata so the UI feels instant
     setCur({ ...tr, src: '' })
     try {
       startStream(await resolve(tr))
@@ -497,26 +494,67 @@ export default function MusicHub() {
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => stepRef.current(1, true)}
         onError={() => cur?.src && setError('Playback failed. Try another version of this song.')} />
 
+      {/* Polished Hero Header + Glass Search + Segmented Tabs */}
       <header className="top">
+        <div className="hero-badge">
+          <span className="hdot" />
+          <span>HESHAN OFC STUDIO</span>
+          <i className="hsep" />
+          <span className="hhi">320KBPS</span>
+        </div>
+
         <h1>Music Hub</h1>
         <p>Stream free • Download 320kbps MP3 with Premium</p>
+
         <div className="sbox" ref={wrap}>
           <form onSubmit={(e) => { e.preventDefault(); search() }}>
-            <Search size={18} />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Songs, artists or paste a YouTube / Spotify link" enterKeyHint="search" autoComplete="off" spellCheck={false} />
-            {query && <button type="button" className="x" onClick={() => { setQuery(''); setResults(null); setSugg([]) }} aria-label="Clear">✕</button>}
+            <span className="sico"><Search size={18} /></span>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search songs, artists or paste link..."
+              enterKeyHint="search"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {query && (
+              <button type="button" className="x" onClick={() => { setQuery(''); setResults(null); setSugg([]) }} aria-label="Clear">
+                ✕
+              </button>
+            )}
           </form>
           {sugg.length > 0 && (
             <ul className="sg">
               {sugg.map((s) => (
-                <li key={s}><button type="button" onClick={() => search(s)}><Search size={14} />{s}</button></li>
+                <li key={s}>
+                  <button type="button" onClick={() => search(s)}>
+                    <Search size={14} />
+                    <span>{s}</span>
+                  </button>
+                </li>
               ))}
             </ul>
           )}
         </div>
-        <nav className="chips">
-          <button className={tab === 'home' && !results ? 'on' : ''} onClick={() => { setTab('home'); setResults(null); setQuery('') }}>Home</button>
-          <button className={tab === 'liked' ? 'on' : ''} onClick={() => { setTab('liked'); setResults(null) }}>♥ Liked {liked.length > 0 && <em>{liked.length}</em>}</button>
+
+        <nav className="tabs-shell" aria-label="Music sections">
+          <button
+            type="button"
+            className={tab === 'home' && !results ? 'on' : ''}
+            onClick={() => { setTab('home'); setResults(null); setQuery('') }}
+          >
+            <HomeIcon size={16} />
+            <span>Home</span>
+          </button>
+          <button
+            type="button"
+            className={tab === 'liked' ? 'on' : ''}
+            onClick={() => { setTab('liked'); setResults(null) }}
+          >
+            <Heart on={tab === 'liked'} size={16} />
+            <span>Liked</span>
+            {liked.length > 0 && <em>{liked.length}</em>}
+          </button>
         </nav>
       </header>
 
@@ -561,14 +599,14 @@ export default function MusicHub() {
         </div>
       )}
 
-      {/* Full-screen player with visible Back button above navbar */}
+      {/* Full-screen player with visible Back button below navbar */}
       {cur && open && (
         <div className="np" role="dialog" aria-label="Now playing">
           <div className="npbg" style={{ backgroundImage: `url(${fastThumb(cur)})` }} />
           <div className="npin">
             <div className="nptop">
               <button className="backbtn" onClick={() => setOpen(false)} aria-label={t.back}>
-                <BackArrow size={22} />
+                <BackArrow size={20} />
                 <span>{t.back}</span>
               </button>
               <span className="np-label">NOW PLAYING</span>
@@ -660,25 +698,57 @@ export default function MusicHub() {
 /*  Styles                                                             */
 /* ------------------------------------------------------------------ */
 const CSS = `
-.mh{--g:#1ed760;--bg:rgba(255,255,255,.06);--tx2:#a1a8b8;max-width:1120px;margin:0 auto;padding:6px 14px 140px;color:#fff}
+.mh{--g:#1ed760;--bg:rgba(255,255,255,.06);--tx2:#a1a8b8;max-width:1120px;margin:0 auto;padding:12px 14px 140px;color:#fff}
 .mh *{box-sizing:border-box}.mh button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.top{position:relative;z-index:50}
-.top h1{margin:8px 0 2px;font-size:32px;font-weight:900;letter-spacing:-.02em;background:linear-gradient(90deg,#1ed760,#7cf0a8);-webkit-background-clip:text;background-clip:text;color:transparent}
-.top p{margin:0 0 14px;color:var(--tx2);font-size:13px}
-.sbox{position:relative;z-index:60;max-width:640px}
-.sbox form{display:flex;align-items:center;gap:10px;padding:0 16px;height:52px;border-radius:999px;background:#fff;color:#0b0f19;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-.sbox input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:15px;color:#0b0f19;font-weight:600}
-.sbox .x{color:#64748b;font-size:14px}
-.sg{position:absolute;left:0;right:0;top:58px;z-index:100;margin:0;padding:6px;list-style:none;border-radius:16px;background:#181b26;border:1px solid rgba(255,255,255,.14);box-shadow:0 22px 50px rgba(0,0,0,.78)}
-.sg button{display:flex;align-items:center;gap:10px;width:100%;padding:12px 12px;border-radius:10px;text-align:left;font-size:14px;color:#f1f5f9}
-.sg button:active,.sg button:hover{background:rgba(255,255,255,.1)}
-.chips{position:relative;z-index:1;display:flex;gap:8px;margin:14px 0 4px}
-.chips button{padding:8px 16px;border-radius:999px;background:var(--bg);font-size:13px;font-weight:700}
-.chips button.on{background:#fff;color:#0b0f19}.chips em{font-style:normal;margin-left:4px;opacity:.7}
-.err{margin:10px 0;padding:10px 14px;border-radius:12px;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.35);color:#fca5a5;font-size:13px}
+
+/* --- Polished Hero Header, Search & Tabs --- */
+.top{position:relative;z-index:50;padding:18px 16px 16px;border-radius:24px;
+  background:linear-gradient(180deg,rgba(24,20,30,.72),rgba(10,12,20,.65));
+  border:1px solid rgba(255,255,255,.08);
+  box-shadow:0 20px 50px -20px rgba(0,0,0,.75),0 1px 0 rgba(255,255,255,.06) inset;
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.hero-badge{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;margin-bottom:10px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);
+  font-size:10px;font-weight:800;letter-spacing:.08em;color:#cbd5e1}
+.hdot{width:6px;height:6px;border-radius:50%;background:#ef4444;box-shadow:0 0 8px #ef4444}
+.hsep{width:3px;height:3px;border-radius:50%;background:#64748b}
+.hhi{color:var(--g)}
+.top h1{margin:0 0 4px;font-size:32px;font-weight:900;letter-spacing:-.025em;line-height:1.1;
+  background:linear-gradient(95deg,#1ed760 0%,#7cf0a8 55%,#ffffff 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.top p{margin:0 0 16px;color:#94a3b8;font-size:13px;font-weight:500}
+
+.sbox{position:relative;z-index:60;width:100%}
+.sbox form{display:flex;align-items:center;gap:10px;padding:0 12px 0 14px;height:50px;border-radius:16px;
+  background:rgba(4,7,15,.88);border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 8px 24px rgba(0,0,0,.4);transition:border-color .2s,box-shadow .2s}
+.sbox form:focus-within{border-color:rgba(30,215,96,.65);box-shadow:0 0 0 3px rgba(30,215,96,.15)}
+.sico{display:grid;place-items:center;color:#64748b;flex:none}
+.sbox form:focus-within .sico{color:var(--g)}
+.sbox input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:14.5px;color:#f8fafc;font-weight:500}
+.sbox input::placeholder{color:#64748b}
+.sbox .x{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;background:rgba(255,255,255,.08);color:#cbd5e1;font-size:12px}
+.sbox .x:active{transform:scale(.9)}
+
+.sg{position:absolute;left:0;right:0;top:56px;z-index:100;margin:0;padding:6px;list-style:none;border-radius:16px;
+  background:#111623;border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 55px rgba(0,0,0,.85)}
+.sg button{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;border-radius:10px;text-align:left;font-size:13.5px;color:#e2e8f0}
+.sg button span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sg button:active,.sg button:hover{background:rgba(255,255,255,.09);color:#fff}
+
+.tabs-shell{position:relative;z-index:1;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px;padding:4px;
+  border-radius:14px;background:rgba(4,7,15,.72);border:1px solid rgba(255,255,255,.08)}
+.tabs-shell button{display:flex;align-items:center;justify-content:center;gap:7px;height:40px;border-radius:10px;
+  font-size:13.5px;font-weight:700;color:#94a3b8;transition:background .2s,color .2s,transform .15s}
+.tabs-shell button:active{transform:scale(.97)}
+.tabs-shell button.on{background:linear-gradient(135deg,#1ed760,#16a34a);color:#041309;box-shadow:0 6px 18px -6px rgba(30,215,96,.6)}
+.tabs-shell em{font-style:normal;padding:1px 7px;border-radius:999px;font-size:11px;background:rgba(255,255,255,.16);color:#fff}
+.tabs-shell button.on em{background:rgba(0,0,0,.22);color:#041309}
+
+.err{margin:12px 0;padding:10px 14px;border-radius:12px;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.35);color:#fca5a5;font-size:13px}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:10050;padding:10px 18px;border-radius:999px;background:#fff;color:#000;font-size:13px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .25s}
 @keyframes pop{from{opacity:0;transform:translate(-50%,10px)}}
-.sec{margin-top:30px}.sec h2{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:22px;font-weight:800;letter-spacing:-.01em}
+.sec{margin-top:26px}.sec h2{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:20px;font-weight:800;letter-spacing:-.01em}
 .ms h2{color:#ffb454}.empty{color:var(--tx2);font-size:14px}
 .more{display:block;margin:14px auto 0;padding:9px 22px;border-radius:999px;background:var(--bg);font-size:13px;font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:22px 16px}
@@ -730,13 +800,13 @@ const CSS = `
 .pp{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#000;flex:none}.pp:active{transform:scale(.92)}
 .pp.big{width:70px;height:70px;background:var(--g);box-shadow:0 10px 30px rgba(30,215,96,.4)}
 .mini .bar{height:3px}
-/* full-screen player - sits above site navbar */
+/* full-screen player */
 .np{position:fixed;inset:0;z-index:9999;overflow-y:auto;background:#0b0f19;animation:up .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
 .npbg{position:fixed;inset:0;background-size:cover;background-position:center;filter:blur(70px) brightness(.45) saturate(1.6);transform:scale(1.4);opacity:.9}
-.npin{position:relative;max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 18px calc(36px + env(safe-area-inset-bottom))}
+.npin{position:relative;max-width:640px;margin:0 auto;padding:calc(78px + env(safe-area-inset-top)) 18px calc(36px + env(safe-area-inset-bottom))}
 .nptop{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.backbtn{display:inline-flex;align-items:center;gap:4px;padding:7px 14px 7px 8px;border-radius:999px;background:rgba(255,255,255,.14);backdrop-filter:blur(10px);color:#fff;font-size:13.5px;font-weight:700}
+.backbtn{display:inline-flex;align-items:center;gap:4px;padding:7px 14px 7px 8px;border-radius:999px;background:rgba(255,255,255,.16);backdrop-filter:blur(10px);color:#fff;font-size:13.5px;font-weight:700}
 .backbtn:active{transform:scale(.94)}
 .np-label{font-size:11px;letter-spacing:.18em;color:#e2e8f0;font-weight:800}
 .np-sp{width:70px}
