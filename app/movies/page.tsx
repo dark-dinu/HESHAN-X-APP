@@ -101,6 +101,8 @@ const ytEmbed = (url: string) => {
 }
 
 const isVideoFile = (url: string) =>
+  url.includes('action=stream') ||
+  url.includes('download/proxy') ||
   /\.(mp4|mkv|webm)(\?|$)|workers\.dev\/s\/|pixeldrain\.com\/api\/file\/|xstreamx\.films365\.org/i.test(url)
 
 const read = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) || '') as T } catch { return d } }
