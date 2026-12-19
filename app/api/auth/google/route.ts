@@ -3,7 +3,9 @@ import mongoose from 'mongoose'
 import { User, createSessionToken } from '@/lib/auth'
 
 const MONGODB_URI = process.env.MONGODB_URI || ''
-const FIREBASE_API_KEY = 'AIzaSyCbAyuOGFrqkzmv6tfFZFNTe57Mlcy_JK4'
+const FIREBASE_API_KEY =
+  process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
+  'AIzaSyBFCmPPoJX1hpIUPnvOXk252irPUfIeW-M'
 
 export async function POST(req: Request) {
   try {
