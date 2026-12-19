@@ -11,6 +11,13 @@ type ImageItem = {
 
 type Tab = 'search' | 'saved'
 
+type Shelves = {
+  trending: ImageItem[]
+  cyberpunk: ImageItem[]
+  cars: ImageItem[]
+  anime: ImageItem[]
+}
+
 const LS_SAVED_IMG = 'heshan_saved_images_v1'
 
 const TRENDING_TAGS = [
@@ -22,6 +29,13 @@ const TRENDING_TAGS = [
   'Nature HD',
   'Neon City',
   'Cat',
+]
+
+const SHELF_META: { key: keyof Shelves; title: string; query: string }[] = [
+  { key: 'trending', title: 'Trending 4K Wallpapers', query: '4K Wallpaper Dark' },
+  { key: 'cyberpunk', title: 'Cyberpunk & Neon Art', query: 'Cyberpunk Dark Aesthetic' },
+  { key: 'cars', title: 'Supercars & Bikes', query: 'Supercar Dark 4K' },
+  { key: 'anime', title: 'Anime 4K Gallery', query: 'Anime 4K Wallpaper' },
 ]
 
 const readSaved = (): ImageItem[] => {
@@ -42,7 +56,9 @@ const writeSaved = (items: ImageItem[]) => {
 export default function ImagesHubPage() {
   const [tab, setTab] = useState<Tab>('search')
   const [query, setQuery] = useState('')
+  const [activeQueryLabel, setActiveQueryLabel] = useState('')
   const [images, setImages] = useState<ImageItem[]>([])
+  const [shelves, setShelves] = useState<Shelves | null>(null)
   const [saved, setSaved] = useState<ImageItem[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -52,10 +68,34 @@ export default function ImagesHubPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const savedSet = useMemo(() => new Set(saved.map((x) => x.url)), [saved])
-  const activeList = tab === 'saved' ? saved : images
+
+  // Flat list used for Prev/Next navigation inside modal
+  const activeList = useMemo(() => {
+    if (tab === 'saved') return saved
+    if (images.length > 0) return images
+    if (!shelves) return []
+    return [...shelves.trending, ...shelves.cyberpunk, ...shelves.cars, ...shelves.anime]
+  }, [tab, saved, images, shelves])
 
   useEffect(() => {
     setSaved(readSaved())
+
+    // Auto-load curated shelves on first open
+    Promise.allSettled(
+      SHELF_META.map((s) =>
+        fetch(`/api/images?action=search&q=${encodeURIComponent(s.query)}`, { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((d) => ({ key: s.key, list: Array.isArray(d?.images) ? (d.images as ImageItem[]) : [] }))
+      )
+    ).then((res) => {
+      const next: Shelves = { trending: [], cyberpunk: [], cars: [], anime: [] }
+      for (const r of res) {
+        if (r.status === 'fulfilled') {
+          next[r.value.key] = r.value.list.slice(0, 8)
+        }
+      }
+      setShelves(next)
+    })
   }, [])
 
   // Keyboard navigation for preview modal
@@ -65,7 +105,7 @@ export default function ImagesHubPage() {
       if (e.key === 'Escape') {
         setPreview(null)
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        const idx = activeList.findIndex((x) => x.id === preview.id)
+        const idx = activeList.findIndex((x) => x.url === preview.url)
         if (idx === -1 || activeList.length < 2) return
         const nextIdx =
           e.key === 'ArrowRight'
@@ -84,6 +124,7 @@ export default function ImagesHubPage() {
     if (!q) return
 
     setTab('search')
+    setActiveQueryLabel(q)
     setLoading(true)
     setError('')
     setPreview(null)
@@ -108,6 +149,14 @@ export default function ImagesHubPage() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const clearToExplore = () => {
+    setQuery('')
+    setActiveQueryLabel('')
+    setImages([])
+    setError('')
+    setTab('search')
   }
 
   const toggleSave = useCallback((e: MouseEvent, item: ImageItem) => {
@@ -147,10 +196,74 @@ export default function ImagesHubPage() {
 
   const stepPreview = (dir: 1 | -1) => {
     if (!preview || activeList.length < 2) return
-    const idx = activeList.findIndex((x) => x.id === preview.id)
+    const idx = activeList.findIndex((x) => x.url === preview.url)
     if (idx === -1) return
     const nextIdx = (idx + dir + activeList.length) % activeList.length
     setPreview(activeList[nextIdx])
+  }
+
+  const renderCard = (item: ImageItem) => {
+    const isSaved = savedSet.has(item.url)
+    return (
+      <div key={item.id + item.url} className="im-card" onClick={() => setPreview(item)}>
+        <div className="im-img-wrap">
+          <img
+            src={item.thumb || item.url}
+            alt={item.title}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+          />
+          <span className="im-hd-tag">{item.source ? item.source.toUpperCase() : 'HD'}</span>
+          <button
+            type="button"
+            className={`im-heart${isSaved ? ' on' : ''}`}
+            onClick={(e) => toggleSave(e, item)}
+            aria-label="Save image"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill={isSaved ? 'currentColor' : 'none'}
+              stroke="currentColor"
+              strokeWidth="2.4"
+            >
+              <path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11Z" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="im-card-foot">
+          <span className="im-name">{item.title || 'HD Wallpaper'}</span>
+          <button
+            type="button"
+            className="im-dl-icon"
+            onClick={(e) => downloadImage(e, item)}
+            title="Download HD"
+          >
+            {downloadingId === item.id ? (
+              '✓'
+            ) : (
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+            )}
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -184,14 +297,11 @@ export default function ImagesHubPage() {
               placeholder="Search HD images (e.g. Cyberpunk, 4K Car, Anime)..."
               enterKeyHint="search"
             />
-            {query && (
+            {(query || activeQueryLabel) && (
               <button
                 type="button"
                 className="im-clear"
-                onClick={() => {
-                  setQuery('')
-                  setError('')
-                }}
+                onClick={clearToExplore}
                 aria-label="Clear"
               >
                 ✕
@@ -252,86 +362,69 @@ export default function ImagesHubPage() {
           </div>
         )}
 
-        {!loading && tab === 'saved' && saved.length === 0 && (
-          <div className="im-empty">
-            <div className="im-empty-ico">♥</div>
-            <p>Tap the heart icon on any image to save it here.</p>
-          </div>
+        {/* Saved Tab */}
+        {!loading && tab === 'saved' && (
+          saved.length > 0 ? (
+            <section className="im-sec">
+              <div className="im-sec-head">
+                <h2>Saved Favorites ({saved.length})</h2>
+              </div>
+              <div className="im-grid">{saved.map(renderCard)}</div>
+            </section>
+          ) : (
+            <div className="im-empty">
+              <div className="im-empty-ico">♥</div>
+              <p>Tap the heart icon on any image to save it here.</p>
+            </div>
+          )
         )}
 
-        {!loading && tab === 'search' && images.length === 0 && !error && (
-          <div className="im-empty">
-            <div className="im-empty-ico">🖼️</div>
-            <p>Search for anything or tap a trending tag above to explore 4K images.</p>
-          </div>
-        )}
-
-        {!loading && activeList.length > 0 && (
-          <section className="im-grid">
-            {activeList.map((item) => {
-              const isSaved = savedSet.has(item.url)
-              return (
-                <div key={item.id} className="im-card" onClick={() => setPreview(item)}>
-                  <div className="im-img-wrap">
-                    <img
-                      src={item.thumb || item.url}
-                      alt={item.title}
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                    />
-                    <span className="im-hd-tag">{item.source ? item.source.toUpperCase() : 'HD'}</span>
-                    <button
-                      type="button"
-                      className={`im-heart${isSaved ? ' on' : ''}`}
-                      onClick={(e) => toggleSave(e, item)}
-                      aria-label="Save image"
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill={isSaved ? 'currentColor' : 'none'}
-                        stroke="currentColor"
-                        strokeWidth="2.4"
-                      >
-                        <path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11Z" />
-                      </svg>
-                    </button>
-                  </div>
-
-                  <div className="im-card-foot">
-                    <span className="im-name">{item.title || 'HD Wallpaper'}</span>
-                    <button
-                      type="button"
-                      className="im-dl-icon"
-                      onClick={(e) => downloadImage(e, item)}
-                      title="Download HD"
-                    >
-                      {downloadingId === item.id ? (
-                        '✓'
-                      ) : (
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M12 3v12" />
-                          <path d="m7 10 5 5 5-5" />
-                          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-                        </svg>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
+        {/* Search Results View */}
+        {!loading && tab === 'search' && images.length > 0 && (
+          <section className="im-sec">
+            <div className="im-sec-head">
+              <h2>Results for “{activeQueryLabel || query}” ({images.length})</h2>
+              <button type="button" className="im-seeall" onClick={clearToExplore}>
+                ← Explore
+              </button>
+            </div>
+            <div className="im-grid">{images.map(renderCard)}</div>
           </section>
+        )}
+
+        {/* Auto-Loaded Shelves (Default Explore View) */}
+        {!loading && tab === 'search' && images.length === 0 && !error && (
+          SHELF_META.map((shelf) => {
+            const list = shelves?.[shelf.key]
+            return (
+              <section key={shelf.key} className="im-sec">
+                <div className="im-sec-head">
+                  <h2>{shelf.title}</h2>
+                  <button
+                    type="button"
+                    className="im-seeall"
+                    onClick={() => {
+                      setQuery(shelf.query)
+                      handleSearch(undefined, shelf.query)
+                    }}
+                  >
+                    See All →
+                  </button>
+                </div>
+                {list ? (
+                  list.length > 0 ? (
+                    <div className="im-grid">{list.map(renderCard)}</div>
+                  ) : null
+                ) : (
+                  <div className="im-grid">
+                    {[1, 2, 3, 4].map((n) => (
+                      <div key={n} className="im-skel" />
+                    ))}
+                  </div>
+                )}
+              </section>
+            )
+          })
         )}
       </div>
 
@@ -474,16 +567,23 @@ const css = `
 .im-err{margin-top:14px;padding:11px 14px;border-radius:12px;font-size:12.5px;
   background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.35);color:#fecaca}
 
+.im-sec{margin-top:24px}
+.im-sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.im-sec-head h2{margin:0;font-size:17px;font-weight:800;letter-spacing:-.01em}
+.im-seeall{padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.1);
+  background:rgba(255,255,255,.05);color:#fca5a5;font:700 11.5px inherit;cursor:pointer;white-space:nowrap}
+.im-seeall:hover{background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.4)}
+
 .im-empty{margin-top:26px;padding:40px 20px;border-radius:20px;text-align:center;
   background:rgba(15,23,42,.55);border:1px dashed rgba(255,255,255,.12);color:#94a3b8}
 .im-empty-ico{font-size:32px;margin-bottom:8px}
 .im-empty p{margin:0;font-size:13.5px}
 
-.im-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:16px}
+.im-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 @media(min-width:560px){.im-grid{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:860px){.im-grid{grid-template-columns:repeat(4,1fr)}}
 
-.im-skel{height:210px;border-radius:16px;
+.im-skel{height:195px;border-radius:16px;
   background:linear-gradient(90deg,rgba(255,255,255,.04) 25%,rgba(239,68,68,.1) 50%,rgba(255,255,255,.04) 75%);
   background-size:200% 100%;animation:imShimmer 1.3s infinite}
 @keyframes imShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
