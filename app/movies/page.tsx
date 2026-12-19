@@ -140,6 +140,7 @@ export default function MoviesHubPage() {
   const [playerIsEmbed, setPlayerIsEmbed] = useState(false)
   const [playerMode, setPlayerMode] = useState<'trailer' | 'movie'>('trailer')
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [videoFit, setVideoFit] = useState<'contain' | 'cover'>('cover')
 
   const playerBoxRef = useRef<HTMLDivElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -485,7 +486,7 @@ export default function MoviesHubPage() {
                             playsInline
                             autoPlay
                             poster={detail.image}
-                            allowFullScreen
+                            style={{ objectFit: videoFit }}
                           />
                         ) : (
                           <iframe
@@ -497,7 +498,7 @@ export default function MoviesHubPage() {
                         )}
                       </div>
 
-                      {/* Player Toolbar: Quality Selector + Fullscreen Button */}
+                      {/* Player Toolbar: Quality Selector + Zoom/Fit + Fullscreen */}
                       <div className="mv-pbar">
                         <div className="mv-qsel">
                           <span className="mv-qlabel">Quality:</span>
@@ -520,19 +521,31 @@ export default function MoviesHubPage() {
                           )}
                         </div>
 
-                        <button type="button" className="mv-fsbtn" onClick={toggleFullscreen}>
-                          {isFullscreen ? (
-                            <>
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" /></svg>
-                              Exit Full
-                            </>
-                          ) : (
-                            <>
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" /></svg>
-                              Fullscreen
-                            </>
+                        <div className="mv-pacts">
+                          {!playerIsEmbed && isVideoFile(playerUrl) && (
+                            <button
+                              type="button"
+                              className="mv-wbtn"
+                              onClick={() => setVideoFit((v) => (v === 'cover' ? 'contain' : 'cover'))}
+                            >
+                              {videoFit === 'cover' ? 'Fit Screen' : 'Zoom Full'}
+                            </button>
                           )}
-                        </button>
+
+                          <button type="button" className="mv-fsbtn" onClick={toggleFullscreen}>
+                            {isFullscreen ? (
+                              <>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" /></svg>
+                                Exit Full
+                              </>
+                            ) : (
+                              <>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" /></svg>
+                                Fullscreen
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ) : detail.trailer && ytEmbed(detail.trailer) ? (
@@ -717,10 +730,12 @@ const CSS = `
 .mv-player{position:relative;aspect-ratio:16/9;border-radius:16px 16px 0 0;overflow:hidden;background:#000}
 .mv-player:fullscreen,.mv-player:-webkit-full-screen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
 .mv-player iframe,.mv-player video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:contain}
-.mv-pbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:0 0 14px 14px;background:rgba(6,10,20,.96);border:1px solid rgba(255,255,255,.09);border-top:0}
+.mv-player:fullscreen video,.mv-player:-webkit-full-screen video{width:100vw!important;height:100vh!important;object-fit:cover}
+.mv-pbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;border-radius:0 0 14px 14px;background:rgba(6,10,20,.96);border:1px solid rgba(255,255,255,.09);border-top:0}
+.mv-pacts{display:flex;align-items:center;gap:6px;flex:none}
 .mv-qsel{display:flex;align-items:center;gap:8px;min-width:0}
 .mv-qlabel{font-size:11.5px;font-weight:700;color:#94a3b8;white-space:nowrap}
-.mv-qsel select{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:5px 8px;font:700 12px inherit;outline:0;max-width:190px;cursor:pointer}
+.mv-qsel select{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:5px 8px;font:700 12px inherit;outline:0;max-width:170px;cursor:pointer}
 .mv-qsel select option{background:#0f172a;color:#fff}
 .mv-qpill{padding:4px 9px;border-radius:8px;background:rgba(239,68,68,.18);color:#fca5a5;font-size:11.5px;font-weight:800}
 .mv-fsbtn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;border:0;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;font:700 12px inherit;cursor:pointer;white-space:nowrap}
@@ -742,7 +757,7 @@ const CSS = `
 .mv-dlrow.sm{padding:8px 11px}
 .mv-dlmeta{min-width:0;flex:1}.mv-dlmeta strong{display:block;font-size:13px}.mv-dlmeta small{font-size:11px;color:#94a3b8}
 .mv-dlacts{display:flex;align-items:center;gap:6px;flex:none}
-.mv-wbtn{padding:6px 10px;border:0;border-radius:9px;background:rgba(255,255,255,.12);color:#fff;font:700 11.5px inherit;cursor:pointer}
+.mv-wbtn{padding:6px 10px;border:0;border-radius:9px;background:rgba(255,255,255,.12);color:#fff;font:700 11.5px inherit;cursor:pointer;white-space:nowrap}
 .mv-dlrow .tag{padding:6px 11px;border-radius:9px;background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff;text-decoration:none;font-size:11.5px;font-weight:700;white-space:nowrap}
 .mv-dlrow.locked .tag{background:rgba(245,158,11,.2);color:#fbbf24}
 .mv-seasons{margin-top:16px;display:flex;flex-direction:column;gap:12px}
