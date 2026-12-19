@@ -6,6 +6,18 @@ const API_BASE = 'https://api.chaminduransika.com/api/v1'
 const API_KEY =
   process.env.CHAMA_API_KEY || 'chama_api_9c55e3c6d014abbdf65054f9046a920b'
 
+type SourceName =
+  | 'cinesubz'
+  | 'sinhalasub'
+  | 'upasirasi'
+  | 'awafim'
+  | 'films365'
+  | '1shows'
+  | 'hdhub4u'
+  | 'cartoonslk'
+  | 'sinhalatop'
+  | 'imdb'
+
 type UnifiedItem = {
   title: string
   link: string
@@ -13,8 +25,8 @@ type UnifiedItem = {
   year?: string
   rating?: string
   quality?: string
-  type: 'movie' | 'tv'
-  source: 'cinesubz' | 'sinhalasub' | 'upasirasi' | 'imdb'
+  type: 'movie' | 'tv' | 'cartoon'
+  source: SourceName
 }
 
 type UnifiedLink = {
@@ -26,6 +38,19 @@ type UnifiedLink = {
   server?: string
   isSub?: boolean
   isStream?: boolean
+  isEmbed?: boolean
+}
+
+type EpisodeItem = {
+  season: string
+  episode: string
+  episodeIndex?: number
+  title: string
+  url: string
+  directUrl?: string
+  streamUrl?: string
+  size?: string
+  quality?: string
 }
 
 async function getJson(url: string) {
@@ -44,7 +69,11 @@ function normCinesubz(raw: any): UnifiedItem[] {
       year: x?.year ? String(x.year) : '',
       rating: x?.rating && x.rating !== 'N/A' ? String(x.rating) : '',
       quality: x?.quality ? String(x.quality) : 'WEB-DL',
-      type: String(x?.type || '').toLowerCase().includes('tv') || String(x?.link || '').includes('/tvshows/') ? 'tv' : 'movie',
+      type:
+        String(x?.type || '').toLowerCase().includes('tv') ||
+        String(x?.link || '').includes('/tvshows/')
+          ? ('tv' as const)
+          : ('movie' as const),
       source: 'cinesubz' as const,
     }))
     .filter((x: UnifiedItem) => x.link)
@@ -60,7 +89,11 @@ function normSinhalasub(raw: any): UnifiedItem[] {
       year: x?.year ? String(x.year) : '',
       rating: x?.rating && x.rating !== 'N/A' ? String(x.rating) : '',
       quality: x?.quality ? String(x.quality) : 'HD',
-      type: String(x?.type || '').toLowerCase().includes('tv') || String(x?.link || '').includes('/tvshows/') ? 'tv' : 'movie',
+      type:
+        String(x?.type || '').toLowerCase().includes('tv') ||
+        String(x?.link || '').includes('/tvshows/')
+          ? ('tv' as const)
+          : ('movie' as const),
       source: 'sinhalasub' as const,
     }))
     .filter((x: UnifiedItem) => x.link)
@@ -76,8 +109,46 @@ function normUpasirasi(raw: any): UnifiedItem[] {
       year: x?.year ? String(x.year) : '',
       rating: x?.rating && x.rating !== 'N/A' ? String(x.rating) : '',
       quality: x?.quality_badge || x?.quality || 'HD',
-      type: String(x?.type || '').toLowerCase().includes('tv') || String(x?.link || '').includes('/tv/') ? 'tv' : 'movie',
+      type:
+        String(x?.type || '').toLowerCase().includes('tv') ||
+        String(x?.link || '').includes('/tv/')
+          ? ('tv' as const)
+          : ('movie' as const),
       source: 'upasirasi' as const,
+    }))
+    .filter((x: UnifiedItem) => x.link)
+}
+
+function normAwafim(raw: any): UnifiedItem[] {
+  const list = Array.isArray(raw?.data) ? raw.data : []
+  return list
+    .map((x: any) => ({
+      title: String(x?.title || 'Untitled'),
+      link: String(x?.link || x?.url || ''),
+      image: String(x?.poster || x?.image || ''),
+      year: x?.year ? String(x.year) : '',
+      rating: '',
+      quality: x?.type === 'tv' ? 'TV' : 'HD',
+      type: x?.type === 'tv' ? ('tv' as const) : ('movie' as const),
+      source: 'awafim' as const,
+    }))
+    .filter((x: UnifiedItem) => x.link)
+}
+
+function normCartoonsLk(raw: any): UnifiedItem[] {
+  const list = Array.isArray(raw?.data) ? raw.data : []
+  return list
+    .map((x: any) => ({
+      title: String(x?.title || 'Untitled')
+        .replace(/Sinhala Dubbed/gi, ' • Sinhala Dub')
+        .trim(),
+      link: String(x?.url || x?.link || ''),
+      image: String(x?.poster || x?.image || ''),
+      year: '',
+      rating: '',
+      quality: String(x?.badge || 'DUB'),
+      type: 'cartoon' as const,
+      source: 'cartoonslk' as const,
     }))
     .filter((x: UnifiedItem) => x.link)
 }
@@ -111,27 +182,44 @@ function dedupeAndSort(items: UnifiedItem[], query?: string): UnifiedItem[] {
   return out
 }
 
-function detectSource(url: string): 'cinesubz' | 'sinhalasub' | 'upasirasi' | 'kmmovies' {
+function detectSource(url: string): SourceName {
   const u = url.toLowerCase()
-  if (u.includes('cinesubz')) return 'cinesubz'
+  if (u.includes('cartoons.lk')) return 'cartoonslk'
+  if (u.includes('sinhala.top')) return 'sinhalatop'
+  if (u.includes('theawafim.net') || u.includes('awafim')) return 'awafim'
+  if (u.includes('films365')) return 'films365'
+  if (u.includes('1shows')) return '1shows'
+  if (u.includes('hdhub4u')) return 'hdhub4u'
   if (u.includes('sinhalasub')) return 'sinhalasub'
   if (u.includes('upasirasi')) return 'upasirasi'
-  if (u.includes('kmmovies')) return 'kmmovies'
   return 'cinesubz'
 }
 
-// Check if a URL can be played directly in HTML5 <video> or converted to direct stream
 function isDirectVideoUrl(url: string) {
   const u = url.toLowerCase()
   return (
     /\.(mp4|mkv|webm|m3u8)(\?|$)/i.test(u) ||
     u.includes('pixeldrain.com/api/file/') ||
-    u.includes('online.php?file=')
+    u.includes('workers.dev/s/') ||
+    u.includes('wildshare.net/') ||
+    u.includes('xstreamx.films365.org') ||
+    u.includes('xdownloaderx.films365.org')
   )
 }
 
-function toDirectDownloadUrl(url: string, filename: string) {
-  return `/api/movies?action=download&url=${encodeURIComponent(url)}&name=${encodeURIComponent(filename)}`
+function isEmbedUrl(url: string) {
+  const u = url.toLowerCase()
+  return (
+    u.includes('vidsrc.') ||
+    u.includes('embed.su') ||
+    u.includes('autoembed.') ||
+    u.includes('smashy.stream')
+  )
+}
+
+function toProxyDownload(url: string, filename: string) {
+  const clean = filename.replace(/[^\w\s.-]/g, '').trim() || 'heshan-video.mp4'
+  return `/api/movies?action=download&url=${encodeURIComponent(url)}&name=${encodeURIComponent(clean)}`
 }
 
 export async function GET(req: Request) {
@@ -139,19 +227,19 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url)
     const action = searchParams.get('action') || 'home'
     const q = (searchParams.get('q') || '').trim()
-    const sourceParam = searchParams.get('source') || ''
+    const sourceParam = (searchParams.get('source') || '') as SourceName | ''
     const season = searchParams.get('season') || '1'
     const episode = searchParams.get('episode') || '1'
+    const episodeIndex = searchParams.get('episode_index') || '0'
 
     /* ---------------- DIRECT FILE DOWNLOAD PROXY ---------------- */
     if (action === 'download') {
       const target = searchParams.get('url') || ''
-      const name = (searchParams.get('name') || 'heshan-movie.mp4').replace(/[^\w\s.-]/g, '')
+      const name = (searchParams.get('name') || 'heshan-video.mp4').replace(/[^\w\s.-]/g, '')
       if (!target || !/^https?:\/\//i.test(target)) {
         return NextResponse.json({ error: 'Invalid download URL' }, { status: 400 })
       }
-      // Redirect external HTML landing pages directly so browser handles them cleanly
-      if (!isDirectVideoUrl(target) && !target.includes('subtitle-download') && !target.includes('/subtitles/')) {
+      if (!isDirectVideoUrl(target) && !target.includes('download/proxy') && !target.includes('subtitles')) {
         return NextResponse.redirect(target)
       }
       const upstream = await fetch(target, { headers: { 'User-Agent': 'Mozilla/5.0' } })
@@ -166,72 +254,362 @@ export async function GET(req: Request) {
       return new NextResponse(upstream.body, { status: 200, headers })
     }
 
-    /* ---------------- HOME SHELVES (parallel, more movies) ---------------- */
+    /* ---------------- HOME SHELVES ---------------- */
     if (action === 'home') {
-      const [latestR, siR, taR, enR, actionR] = await Promise.allSettled([
+      const [latestR, cartoonsR, siR, taR, enR, trendR] = await Promise.allSettled([
         getJson(`${API_BASE}/subtitles/upasirasi/latest?page=1&api_key=${API_KEY}`),
+        getJson(`${API_BASE}/cartoonslk/latest?page=1&api_key=${API_KEY}`),
         getJson(`${API_BASE}/movies/cinesubz/search?q=${encodeURIComponent('Sinhala')}&api_key=${API_KEY}`),
         getJson(`${API_BASE}/movies/cinesubz/search?q=${encodeURIComponent('Tamil')}&api_key=${API_KEY}`),
-        getJson(`${API_BASE}/movies/cinesubz/search?q=${encodeURIComponent('Avengers')}&api_key=${API_KEY}`),
+        getJson(`${API_BASE}/movies/cinesubz/search?q=${encodeURIComponent('Avatar')}&api_key=${API_KEY}`),
         getJson(`${API_BASE}/movies/sinhalasub/search?q=${encodeURIComponent('2025')}&api_key=${API_KEY}`),
       ])
 
       return NextResponse.json({
         ok: true,
         shelves: {
-          latest: latestR.status === 'fulfilled' ? normUpasirasi(latestR.value).slice(0, 24) : [],
+          latest: latestR.status === 'fulfilled' ? normUpasirasi(latestR.value).slice(0, 16) : [],
+          cartoons: cartoonsR.status === 'fulfilled' ? normCartoonsLk(cartoonsR.value).slice(0, 16) : [],
           sinhala: siR.status === 'fulfilled' ? normCinesubz(siR.value).slice(0, 16) : [],
           tamil: taR.status === 'fulfilled' ? normCinesubz(taR.value).slice(0, 16) : [],
           english: enR.status === 'fulfilled' ? normCinesubz(enR.value).slice(0, 16) : [],
-          trending: actionR.status === 'fulfilled' ? normSinhalasub(actionR.value).slice(0, 16) : [],
+          trending: trendR.status === 'fulfilled' ? normSinhalasub(trendR.value).slice(0, 16) : [],
         },
       })
     }
 
+    /* ---------------- CARTOONS TAB LATEST ---------------- */
+    if (action === 'cartoons') {
+      const page = searchParams.get('page') || '1'
+      const raw = await getJson(`${API_BASE}/cartoonslk/latest?page=${encodeURIComponent(page)}&api_key=${API_KEY}`)
+      return NextResponse.json({ ok: true, results: normCartoonsLk(raw) })
+    }
+
     /* ---------------- UNIFIED SMART SEARCH ---------------- */
-    if (action === 'search' || action === 'tv-search') {
+    if (action === 'search' || action === 'tv-search' || action === 'cartoon-search') {
       if (!q) return NextResponse.json({ ok: true, results: [] })
       const enc = encodeURIComponent(q)
 
+      if (action === 'cartoon-search') {
+        const [clR, csR] = await Promise.allSettled([
+          getJson(`${API_BASE}/cartoonslk/search?q=${enc}&api_key=${API_KEY}`),
+          getJson(`${API_BASE}/movies/cinesubz/search?q=${enc}&api_key=${API_KEY}`),
+        ])
+        const all: UnifiedItem[] = []
+        if (clR.status === 'fulfilled') all.push(...normCartoonsLk(clR.value))
+        if (csR.status === 'fulfilled') all.push(...normCinesubz(csR.value))
+        return NextResponse.json({ ok: true, results: dedupeAndSort(all, q) })
+      }
+
       if (action === 'tv-search') {
-        const [csR, ssR, upR] = await Promise.allSettled([
+        const [awR, csR, ssR, upR] = await Promise.allSettled([
+          getJson(`${API_BASE}/movies/awafim/tv/search?q=${enc}&api_key=${API_KEY}`),
           getJson(`${API_BASE}/movies/cinesubz/search?q=${enc}&api_key=${API_KEY}`),
           getJson(`${API_BASE}/movies/sinhalasub/tv/search?q=${enc}&api_key=${API_KEY}`),
           getJson(`${API_BASE}/subtitles/upasirasi/search?q=${enc}&api_key=${API_KEY}`),
         ])
         const all: UnifiedItem[] = []
+        if (awR.status === 'fulfilled') all.push(...normAwafim(awR.value))
         if (csR.status === 'fulfilled') all.push(...normCinesubz(csR.value).filter((x) => x.type === 'tv'))
         if (ssR.status === 'fulfilled') all.push(...normSinhalasub(ssR.value))
         if (upR.status === 'fulfilled') all.push(...normUpasirasi(upR.value).filter((x) => x.type === 'tv'))
         return NextResponse.json({ ok: true, results: dedupeAndSort(all, q) })
       }
 
-      const [csR, ssR, upR] = await Promise.allSettled([
+      const [csR, ssR, upR, awR, clR] = await Promise.allSettled([
         getJson(`${API_BASE}/movies/cinesubz/search?q=${enc}&api_key=${API_KEY}`),
         getJson(`${API_BASE}/movies/sinhalasub/search?q=${enc}&api_key=${API_KEY}`),
         getJson(`${API_BASE}/subtitles/upasirasi/search?q=${enc}&api_key=${API_KEY}`),
+        getJson(`${API_BASE}/movies/awafim/search?q=${enc}&api_key=${API_KEY}`),
+        getJson(`${API_BASE}/cartoonslk/search?q=${enc}&api_key=${API_KEY}`),
       ])
       const all: UnifiedItem[] = []
       if (csR.status === 'fulfilled') all.push(...normCinesubz(csR.value))
       if (ssR.status === 'fulfilled') all.push(...normSinhalasub(ssR.value))
       if (upR.status === 'fulfilled') all.push(...normUpasirasi(upR.value))
+      if (awR.status === 'fulfilled') all.push(...normAwafim(awR.value))
+      if (clR.status === 'fulfilled') all.push(...normCartoonsLk(clR.value))
       return NextResponse.json({ ok: true, results: dedupeAndSort(all, q) })
     }
 
-    /* ---------------- DETAILS (Movie / TV) ---------------- */
+    /* ---------------- DETAILS (ALL SOURCES) ---------------- */
     if (action === 'details') {
       if (!q) return NextResponse.json({ error: 'URL required' }, { status: 400 })
       const src = sourceParam || detectSource(q)
       const enc = encodeURIComponent(q)
-      const isTvUrl = /\/(tv|tvshows)\//i.test(q)
 
+      /* ---- CARTOONS.LK ---- */
+      if (src === 'cartoonslk') {
+        const raw = await getJson(`${API_BASE}/cartoonslk/info?url=${enc}&api_key=${API_KEY}`)
+        const episodes: EpisodeItem[] = Array.isArray(raw?.episodes)
+          ? raw.episodes.map((ep: any, idx: number) => ({
+              season: '1',
+              episode: String(ep.number || idx + 1),
+              episodeIndex: typeof ep.episode_index === 'number' ? ep.episode_index : idx,
+              title: ep.title ? String(ep.title) : `Episode ${ep.number || idx + 1}`,
+              url: q,
+              quality: String(ep.resolution || '720p'),
+              size: String(ep.size || ''),
+            }))
+          : []
+
+        return NextResponse.json({
+          ok: true,
+          data: {
+            source: 'cartoonslk',
+            title: String(raw?.title || 'Untitled'),
+            image: String(raw?.poster || raw?.image || ''),
+            story: String(raw?.description || ''),
+            year: '',
+            rating: '',
+            quality: episodes[0]?.quality || '720p',
+            duration: '',
+            language: 'Sinhala Dubbed',
+            genres: ['Cartoon', 'Sinhala Dubbed'],
+            trailer: '',
+            downloads: [],
+            seasons: episodes.length
+              ? [{ season: '1', name: `Episodes (${episodes.length})`, episodes }]
+              : [],
+          },
+        })
+      }
+
+      /* ---- AWAFIM (MOVIE & TV) ---- */
+      if (src === 'awafim') {
+        const isTv = q.toLowerCase().includes('season-')
+        const raw = await getJson(
+          `${API_BASE}/movies/awafim/${isTv ? 'tv/info' : 'infodl'}?q=${enc}&api_key=${API_KEY}`
+        )
+        const d = raw?.data || {}
+        const downloads: UnifiedLink[] = []
+        const dlUrl = d.direct_download || d.download?.download_url || d.download?.wildshare_url
+        if (dlUrl) {
+          downloads.push({
+            label: d.download?.file_name || `${d.title || 'Movie'} (.mkv)`,
+            quality: 'HD MKV',
+            size: String(d.download?.file_size || 'Direct File'),
+            url: String(dlUrl),
+            directUrl: toProxyDownload(String(dlUrl), d.download?.file_name || `${d.title || 'movie'}.mkv`),
+            server: 'WildShare Direct',
+            isStream: true,
+          })
+        }
+        const episodes: EpisodeItem[] = Array.isArray(d.episodes)
+          ? d.episodes.map((ep: any, idx: number) => ({
+              season: '1',
+              episode: String(ep.episode_number || idx + 1),
+              title: String(ep.title || `Episode ${idx + 1}`),
+              url: String(ep.wildshare_url || ep.url || ''),
+              streamUrl: String(ep.wildshare_url || ep.url || ''),
+              directUrl: toProxyDownload(String(ep.wildshare_url || ep.url || ''), `Ep${ep.episode_number || idx + 1}.mkv`),
+              quality: 'MKV',
+              size: String(ep.file_size || ''),
+            }))
+          : []
+
+        return NextResponse.json({
+          ok: true,
+          data: {
+            source: 'awafim',
+            title: String(d.title || 'Untitled'),
+            image: String(d.poster || ''),
+            story: String(d.description || ''),
+            year: String(d.year || ''),
+            rating: '',
+            quality: isTv ? 'TV Series' : 'MKV HD',
+            duration: '',
+            language: 'English',
+            genres: Array.isArray(d.genres) ? d.genres : [],
+            trailer: '',
+            downloads,
+            seasons: episodes.length
+              ? [{ season: '1', name: `Episodes (${episodes.length})`, episodes }]
+              : [],
+          },
+        })
+      }
+
+      /* ---- FILMS365 ---- */
+      if (src === 'films365') {
+        const raw = await getJson(`${API_BASE}/movies/films365/infodl?q=${enc}&api_key=${API_KEY}`)
+        const d = raw?.data || {}
+        const downloads: UnifiedLink[] = []
+        if (Array.isArray(d.stream_players)) {
+          for (const sp of d.stream_players) {
+            if (!sp?.embed_url) continue
+            downloads.push({
+              label: String(sp.name || 'Stream Player'),
+              quality: 'STREAM',
+              size: 'Watch Online',
+              url: String(sp.embed_url),
+              server: 'Embed Player',
+              isStream: true,
+              isEmbed: true,
+            })
+          }
+        }
+        if (d.direct_stream) {
+          downloads.push({
+            label: 'Direct MP4 Stream',
+            quality: 'HD',
+            size: 'Fast Stream',
+            url: String(d.direct_stream),
+            directUrl: String(d.direct_download || d.direct_stream),
+            server: 'Films365',
+            isStream: true,
+          })
+        }
+        if (d.direct_download) {
+          downloads.push({
+            label: '1080p MP4 Download',
+            quality: '1080p',
+            size: 'Direct MP4',
+            url: String(d.direct_download),
+            directUrl: toProxyDownload(String(d.direct_download), `${d.title || 'movie'}.mp4`),
+            server: 'Films365 DL',
+          })
+        }
+        return NextResponse.json({
+          ok: true,
+          data: {
+            source: 'films365',
+            title: String(d.title || 'Untitled'),
+            image: String(d.image || d.backdrop || ''),
+            story: String(d.story || ''),
+            year: String(d.year || ''),
+            rating: String(d.rating || ''),
+            quality: '1080p',
+            duration: String(d.duration || ''),
+            language: 'English',
+            genres: Array.isArray(d.genres) ? d.genres : [],
+            trailer: '',
+            downloads,
+            seasons: [],
+          },
+        })
+      }
+
+      /* ---- 1SHOWS ---- */
+      if (src === '1shows') {
+        const raw = await getJson(`${API_BASE}/movies/1shows/infodl?q=${enc}&api_key=${API_KEY}`)
+        const d = raw?.data || {}
+        const downloads: UnifiedLink[] = Array.isArray(d.downloads)
+          ? d.downloads
+              .filter((dl: any) => dl?.link)
+              .map((dl: any) => ({
+                label: String(dl.title || dl.quality || 'Stream Server'),
+                quality: String(dl.quality || 'HD'),
+                size: String(dl.size || 'Cloud Stream'),
+                url: String(dl.link),
+                server: '1Shows',
+                isStream: true,
+                isEmbed: isEmbedUrl(String(dl.link)),
+              }))
+          : []
+        return NextResponse.json({
+          ok: true,
+          data: {
+            source: '1shows',
+            title: String(d.title || 'Untitled'),
+            image: String(d.image || ''),
+            story: String(d.story || ''),
+            year: String(d.year || ''),
+            rating: String(d.imdb || ''),
+            quality: 'HD 1080p',
+            duration: '',
+            language: 'Multi Audio',
+            genres: [],
+            trailer: '',
+            downloads,
+            seasons: [],
+          },
+        })
+      }
+
+      /* ---- HDHUB4U (filters out relative related-movie links) ---- */
+      if (src === 'hdhub4u') {
+        const raw = await getJson(`${API_BASE}/movies/hdhub4u/infodl?q=${enc}&api_key=${API_KEY}`)
+        const d = raw?.data || {}
+        const downloads: UnifiedLink[] = Array.isArray(d.downloads)
+          ? d.downloads
+              .filter((dl: any) => typeof dl?.link === 'string' && /^https?:\/\//i.test(dl.link))
+              .slice(0, 12)
+              .map((dl: any) => ({
+                label: String(dl.name || `${dl.quality || 'HD'} (${dl.size || ''})`),
+                quality: String(dl.quality || 'HD'),
+                size: String(dl.size || ''),
+                url: String(dl.link),
+                directUrl: String(dl.link),
+                server: 'HDHub4u',
+              }))
+          : []
+        return NextResponse.json({
+          ok: true,
+          data: {
+            source: 'hdhub4u',
+            title: String(d.title || 'Untitled'),
+            image: String(d.image && d.image.startsWith('http') ? d.image : ''),
+            story: String(d.story || '').slice(0, 400),
+            year: String(d.year || ''),
+            rating: String(d.imdb || ''),
+            quality: 'WEB-DL',
+            duration: '',
+            language: 'English / Dual',
+            genres: [],
+            trailer: '',
+            downloads,
+            seasons: [],
+          },
+        })
+      }
+
+      /* ---- SINHALATOP ---- */
+      if (src === 'sinhalatop') {
+        const raw = await getJson(`${API_BASE}/cartoons/sinhalatop/infodl?q=${enc}&api_key=${API_KEY}`)
+        const d = raw?.data || {}
+        const downloads: UnifiedLink[] = Array.isArray(d.downloads)
+          ? d.downloads
+              .filter((dl: any) => dl?.link)
+              .map((dl: any) => ({
+                label: String(dl.name || 'Subtitle ZIP'),
+                quality: 'SUB',
+                size: 'ZIP',
+                url: String(dl.link),
+                directUrl: String(dl.link),
+                server: 'SinhalaTop',
+                isSub: true,
+              }))
+          : []
+        return NextResponse.json({
+          ok: true,
+          data: {
+            source: 'sinhalatop',
+            title: String(d.title || 'Untitled'),
+            image: String(d.image || ''),
+            story: String(d.story || ''),
+            year: '',
+            rating: String(d.imdb || ''),
+            quality: 'SUB',
+            duration: '',
+            language: String(d.language || 'Sinhala Sub'),
+            genres: Array.isArray(d.genres) ? d.genres : [],
+            trailer: String(d.trailer || ''),
+            downloads,
+            seasons: [],
+          },
+        })
+      }
+
+      /* ---- UPASIRASI ---- */
       if (src === 'upasirasi') {
-        const epPath = isTvUrl ? 'tv/info' : 'infodl'
-        const raw = await getJson(`${API_BASE}/subtitles/upasirasi/${epPath}?url=${enc}&api_key=${API_KEY}`)
+        const isTvUrl = /\/(tv|tvshows)\//i.test(q)
+        const raw = await getJson(
+          `${API_BASE}/subtitles/upasirasi/${isTvUrl ? 'tv/info' : 'infodl'}?url=${enc}&api_key=${API_KEY}`
+        )
         const d = raw?.data || {}
         const title = String(d.title || 'movie')
         const downloads: UnifiedLink[] = []
-
         if (Array.isArray(d.downloads)) {
           for (const dl of d.downloads) {
             const rawUrl = String(dl.link || dl.url || '')
@@ -241,7 +619,7 @@ export async function GET(req: Request) {
               quality: String(dl.quality || 'HD'),
               size: String(dl.size || ''),
               url: rawUrl,
-              directUrl: toDirectDownloadUrl(rawUrl, `${title}-${dl.quality || 'HD'}.mp4`),
+              directUrl: toProxyDownload(rawUrl, `${title}-${dl.quality || 'HD'}.mp4`),
               server: String(dl.server || 'Upasirasi'),
               isStream: isDirectVideoUrl(rawUrl),
             })
@@ -253,16 +631,15 @@ export async function GET(req: Request) {
             if (!subUrl) continue
             downloads.push({
               label: sub.label || `${sub.language || 'Subtitle'} (.${sub.format || 'srt'})`,
-              quality: String(sub.language || 'SUB'),
+              quality: 'SUB',
               size: String(sub.format || 'SRT').toUpperCase(),
               url: String(subUrl),
-              directUrl: toDirectDownloadUrl(String(subUrl), `${title}-${sub.language || 'sub'}.${sub.format || 'srt'}`),
+              directUrl: toProxyDownload(String(subUrl), `${title}-sub.${sub.format || 'srt'}`),
               server: 'Subtitle',
               isSub: true,
             })
           }
         }
-
         const seasons = Array.isArray(d.seasons)
           ? d.seasons.map((s: any) => ({
               season: String(s.season || 1),
@@ -277,7 +654,6 @@ export async function GET(req: Request) {
                 : [],
             }))
           : []
-
         return NextResponse.json({
           ok: true,
           data: {
@@ -298,58 +674,7 @@ export async function GET(req: Request) {
         })
       }
 
-      if (src === 'cinesubz') {
-        const raw = await getJson(`${API_BASE}/movies/cinesubz/infodl?q=${enc}&api_key=${API_KEY}`)
-        const d = raw?.data || {}
-        const title = String(d.title || 'movie')
-        const downloads: UnifiedLink[] = Array.isArray(d.downloads)
-          ? d.downloads
-              .filter((dl: any) => dl?.pay_link || dl?.link)
-              .map((dl: any) => {
-                const rawUrl = String(dl.pay_link || dl.link)
-                return {
-                  label: `${dl.quality || 'HD'} ${dl.size ? `(${dl.size})` : ''}`.trim(),
-                  quality: String(dl.quality || 'HD'),
-                  size: String(dl.size || ''),
-                  url: rawUrl,
-                  directUrl: rawUrl,
-                  server: 'CineSubz',
-                  isStream: isDirectVideoUrl(rawUrl),
-                }
-              })
-          : []
-
-        const episodes = Array.isArray(d.episodes)
-          ? d.episodes
-              .map((ep: any, idx: number) => ({
-                season: '1',
-                episode: String(ep.episode || idx + 1),
-                title: String(ep.title || `Episode ${idx + 1}`),
-                url: String(ep.link || ep.url || ''),
-              }))
-              .filter((e: any) => e.url)
-          : []
-
-        return NextResponse.json({
-          ok: true,
-          data: {
-            source: 'cinesubz',
-            title,
-            image: String(d.image || ''),
-            story: String(d.story || ''),
-            year: String(d.year || ''),
-            rating: String(d.rating || d.imdb || ''),
-            quality: String(d.quality || ''),
-            duration: String(d.duration || ''),
-            language: String(d.language || d.tag || ''),
-            genres: Array.isArray(d.genres) ? d.genres : [],
-            trailer: String(d.trailer || ''),
-            downloads,
-            seasons: episodes.length ? [{ season: '1', name: 'Episodes', episodes }] : [],
-          },
-        })
-      }
-
+      /* ---- SINHALASUB ---- */
       if (src === 'sinhalasub') {
         const raw = await getJson(`${API_BASE}/movies/sinhalasub/infodl?q=${enc}&api_key=${API_KEY}`)
         const d = raw?.data || {}
@@ -364,13 +689,12 @@ export async function GET(req: Request) {
                   quality: String(dl.quality || 'HD'),
                   size: String(dl.size || ''),
                   url: rawUrl,
-                  directUrl: toDirectDownloadUrl(rawUrl, `${title}-${dl.quality || 'HD'}.mp4`),
+                  directUrl: toProxyDownload(rawUrl, `${title}-${dl.quality || 'HD'}.mp4`),
                   server: 'SinhalaSub',
                   isStream: isDirectVideoUrl(rawUrl),
                 }
               })
           : []
-
         return NextResponse.json({
           ok: true,
           data: {
@@ -391,65 +715,95 @@ export async function GET(req: Request) {
         })
       }
 
-      if (src === 'kmmovies') {
-        const raw = await getJson(`${API_BASE}/movie/kmmovies/details?url=${enc}&api_key=${API_KEY}`)
-        const title = String(raw?.title || 'movie')
-        const downloads: UnifiedLink[] = []
-        if (Array.isArray(raw?.downloads)) {
-          for (const dl of raw.downloads) {
-            if (dl.watch_online) {
-              downloads.push({
-                label: `Watch ${dl.quality_title || 'HD'}`,
-                quality: 'STREAM',
-                size: '',
-                url: String(dl.watch_online),
-                server: 'Stream',
-                isStream: true,
-              })
-            }
-            const m = dl.mirrors || {}
-            const link = dl.direct_download_url || m.gofile || m.skydrop || m.transfer_it || m.vikingfile || dl.protect_url
-            if (link) {
-              downloads.push({
-                label: String(dl.quality_title || 'HD Download'),
-                quality: 'HD',
-                size: '',
-                url: String(link),
-                directUrl: toDirectDownloadUrl(String(link), `${title}.mkv`),
-                server: 'Mirror',
-              })
-            }
-          }
-        }
-        return NextResponse.json({
-          ok: true,
-          data: {
-            source: 'kmmovies',
-            title,
-            image: String(raw?.poster || ''),
-            story: '',
-            year: String(raw?.year || ''),
-            rating: String(raw?.imdb_rating || ''),
-            quality: 'WEB-DL',
-            duration: '',
-            language: Array.isArray(raw?.audio_languages) ? raw.audio_languages.join(', ') : '',
-            genres: [],
-            trailer: '',
-            downloads,
-            seasons: [],
-          },
-        })
-      }
+      /* ---- CINESUBZ ---- */
+      const raw = await getJson(`${API_BASE}/movies/cinesubz/infodl?q=${enc}&api_key=${API_KEY}`)
+      const d = raw?.data || {}
+      const downloads: UnifiedLink[] = Array.isArray(d.downloads)
+        ? d.downloads
+            .filter((dl: any) => dl?.pay_link || dl?.link)
+            .map((dl: any) => {
+              const rawUrl = String(dl.pay_link || dl.link)
+              return {
+                label: `${dl.quality || 'HD'} ${dl.size ? `(${dl.size})` : ''}`.trim(),
+                quality: String(dl.quality || 'HD'),
+                size: String(dl.size || ''),
+                url: rawUrl,
+                directUrl: rawUrl,
+                server: 'CineSubz',
+                isStream: isDirectVideoUrl(rawUrl),
+              }
+            })
+        : []
+      const episodes: EpisodeItem[] = Array.isArray(d.episodes)
+        ? d.episodes
+            .map((ep: any, idx: number) => ({
+              season: '1',
+              episode: String(ep.episode || idx + 1),
+              title: String(ep.title || `Episode ${idx + 1}`),
+              url: String(ep.link || ep.url || ''),
+            }))
+            .filter((e: EpisodeItem) => e.url)
+        : []
+
+      return NextResponse.json({
+        ok: true,
+        data: {
+          source: 'cinesubz',
+          title: String(d.title || 'Untitled'),
+          image: String(d.image || ''),
+          story: String(d.story || ''),
+          year: String(d.year || ''),
+          rating: String(d.rating || d.imdb || ''),
+          quality: String(d.quality || ''),
+          duration: String(d.duration || ''),
+          language: String(d.language || d.tag || ''),
+          genres: Array.isArray(d.genres) ? d.genres : [],
+          trailer: String(d.trailer || ''),
+          downloads,
+          seasons: episodes.length ? [{ season: '1', name: 'Episodes', episodes }] : [],
+        },
+      })
     }
 
-    /* ---------------- TV EPISODE DOWNLOADS ---------------- */
+    /* ---------------- TV / CARTOON EPISODE DOWNLOAD & STREAM ---------------- */
     if (action === 'tv-dl') {
       if (!q) return NextResponse.json({ error: 'URL required' }, { status: 400 })
       const src = sourceParam || detectSource(q)
       const enc = encodeURIComponent(q)
       const links: UnifiedLink[] = []
 
-      if (src === 'upasirasi') {
+      if (src === 'cartoonslk') {
+        const raw = await getJson(
+          `${API_BASE}/cartoonslk/download?url=${enc}&episode_index=${encodeURIComponent(episodeIndex)}&api_key=${API_KEY}`
+        )
+        const stream = raw?.stream_url || raw?.direct_download || raw?.download_url
+        const fast = raw?.fast_download || raw?.direct_download || raw?.download_url
+        if (stream) {
+          links.push({
+            label: `Episode ${Number(episodeIndex) + 1} (Direct R2 Stream & DL)`,
+            quality: 'HD MP4',
+            size: 'Fast Server',
+            url: String(stream),
+            directUrl: String(fast || stream),
+            server: 'CartoonsLK R2',
+            isStream: true,
+          })
+        }
+      } else if (src === 'films365') {
+        const raw = await getJson(`${API_BASE}/movies/films365/tv/dl?q=${enc}&api_key=${API_KEY}`)
+        const d = raw?.data || {}
+        if (d.stream_url) {
+          links.push({
+            label: `${d.title || 'Episode'} Stream`,
+            quality: 'HD',
+            size: 'Stream',
+            url: String(d.stream_url),
+            directUrl: String(d.download_url || d.stream_url),
+            server: 'Films365',
+            isStream: true,
+          })
+        }
+      } else if (src === 'upasirasi') {
         const raw = await getJson(
           `${API_BASE}/subtitles/upasirasi/tv/dl?url=${enc}&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode)}&api_key=${API_KEY}`
         )
@@ -462,7 +816,7 @@ export async function GET(req: Request) {
               quality: String(dl.quality || 'HD'),
               size: String(dl.size || ''),
               url: String(dl.link),
-              directUrl: toDirectDownloadUrl(String(dl.link), `S${season}E${episode}-${dl.quality || 'HD'}.mp4`),
+              directUrl: toProxyDownload(String(dl.link), `S${season}E${episode}.mp4`),
               server: String(dl.server || 'LM'),
               isStream: isDirectVideoUrl(String(dl.link)),
             })
@@ -477,7 +831,7 @@ export async function GET(req: Request) {
               quality: 'SUB',
               size: String(sub.format || 'ZIP').toUpperCase(),
               url: String(subUrl),
-              directUrl: toDirectDownloadUrl(String(subUrl), `S${season}E${episode}-sub.${sub.format || 'zip'}`),
+              directUrl: toProxyDownload(String(subUrl), `S${season}E${episode}-sub.zip`),
               server: 'Subtitle',
               isSub: true,
             })
@@ -509,7 +863,7 @@ export async function GET(req: Request) {
               quality: String(dl.quality || 'HD'),
               size: String(dl.size || ''),
               url: String(dl.link),
-              directUrl: toDirectDownloadUrl(String(dl.link), `S${season}E${episode}.mp4`),
+              directUrl: toProxyDownload(String(dl.link), `S${season}E${episode}.mp4`),
               server: 'SinhalaSub',
               isStream: isDirectVideoUrl(String(dl.link)),
             })
