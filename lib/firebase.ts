@@ -30,6 +30,7 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig)
 export const auth = getAuth(app)
+export const googleProvider = new GoogleAuthProvider()
 
 if (typeof window !== 'undefined') {
   isSupported().then((ok) => {
@@ -38,13 +39,12 @@ if (typeof window !== 'undefined') {
 }
 
 export async function loginWithGoogle() {
-  const provider = new GoogleAuthProvider()
   try {
-    const result = await signInWithPopup(auth, provider)
+    const result = await signInWithPopup(auth, googleProvider)
     return result.user
   } catch (err: any) {
     if (err?.code === 'auth/popup-blocked') {
-      await signInWithRedirect(auth, provider)
+      await signInWithRedirect(auth, googleProvider)
       return null
     }
     throw err
