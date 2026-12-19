@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 
 type Tab = 'home' | 'tv' | 'cartoons' | 'saved'
 type Lang = 'en' | 'si' | 'ar'
@@ -139,10 +139,20 @@ export default function MoviesHubPage() {
   const [playerUrl, setPlayerUrl] = useState('')
   const [playerIsEmbed, setPlayerIsEmbed] = useState(false)
   const [playerMode, setPlayerMode] = useState<'trailer' | 'movie'>('trailer')
+  const [isFullscreen, setIsFullscreen] = useState(false)
+
+  const playerBoxRef = useRef<HTMLDivElement | null>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
 
   const t = I18N[lang]
   const isPremium = Boolean(user?.isOwner || user?.plan === 'premium')
   const savedSet = useMemo(() => new Set(saved.map((x) => x.link)), [saved])
+
+  // Available stream / quality options for current movie or episode
+  const streamOptions = useMemo(() => {
+    const base = epLinks.length ? epLinks : detail?.downloads || []
+    return base.filter((x) => x.isStream && !x.isSub)
+  }, [epLinks, detail])
 
   useEffect(() => {
     setLang(detectLang())
@@ -157,6 +167,36 @@ export default function MoviesHubPage() {
       .then((r) => r.json())
       .then((d) => { if (d?.shelves) setShelves(d.shelves) })
       .catch(() => setShelves({ latest: [], cartoons: [], sinhala: [], tamil: [], english: [], trending: [] }))
+  }, [])
+
+  // Track fullscreen state
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', onFs)
+    document.addEventListener('webkitfullscreenchange', onFs)
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs)
+      document.removeEventListener('webkitfullscreenchange', onFs)
+    }
+  }, [])
+
+  const toggleFullscreen = useCallback(async () => {
+    const el = playerBoxRef.current as any
+    const vid = videoRef.current as any
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen?.()
+      } else if (el?.requestFullscreen) {
+        await el.requestFullscreen()
+      } else if (el?.webkitRequestFullscreen) {
+        await el.webkitRequestFullscreen()
+      } else if (vid?.webkitEnterFullscreen) {
+        // iPhone / Safari fallback
+        vid.webkitEnterFullscreen()
+      }
+    } catch {
+      if (vid?.webkitEnterFullscreen) vid.webkitEnterFullscreen()
+    }
   }, [])
 
   const openCartoonsTab = () => {
@@ -191,9 +231,17 @@ export default function MoviesHubPage() {
   }, [isPremium])
 
   const watchInSite = useCallback((url: string, embed = false) => {
+    const curTime = videoRef.current?.currentTime || 0
     setPlayerUrl(url)
     setPlayerIsEmbed(embed)
     setPlayerMode('movie')
+    if (!embed && curTime > 1) {
+      setTimeout(() => {
+        if (videoRef.current && videoRef.current.readyState >= 1) {
+          videoRef.current.currentTime = curTime
+        }
+      }, 600)
+    }
   }, [])
 
   const doSearch = async (e?: FormEvent, customQ?: string, forceTab?: Tab) => {
@@ -271,6 +319,7 @@ export default function MoviesHubPage() {
           isStream: true,
         },
       ])
+      watchInSite(ep.streamUrl, false)
       return
     }
     setEpLoading(true)
@@ -426,15 +475,72 @@ export default function MoviesHubPage() {
               ) : detail ? (
                 <>
                   {playerMode === 'movie' && playerUrl ? (
-                    <div className="mv-player">
-                      {!playerIsEmbed && isVideoFile(playerUrl) ? (
-                        <video src={playerUrl} controls playsInline autoPlay poster={detail.image} />
-                      ) : (
-                        <iframe src={playerUrl} allowFullScreen title="Watch Full Video" />
-                      )}
+                    <div className="mv-player-wrap">
+                      <div className="mv-player" ref={playerBoxRef}>
+                        {!playerIsEmbed && isVideoFile(playerUrl) ? (
+                          <video
+                            ref={videoRef}
+                            src={playerUrl}
+                            controls
+                            playsInline
+                            autoPlay
+                            poster={detail.image}
+                            allowFullScreen
+                          />
+                        ) : (
+                          <iframe
+                            src={playerUrl}
+                            allow="autoplay; fullscreen; picture-in-picture"
+                            allowFullScreen
+                            title="Watch Full Video"
+                          />
+                        )}
+                      </div>
+
+                      {/* Player Toolbar: Quality Selector + Fullscreen Button */}
+                      <div className="mv-pbar">
+                        <div className="mv-qsel">
+                          <span className="mv-qlabel">Quality:</span>
+                          {streamOptions.length > 0 ? (
+                            <select
+                              value={playerUrl}
+                              onChange={(e) => {
+                                const picked = streamOptions.find((x) => x.url === e.target.value)
+                                if (picked) watchInSite(picked.url, Boolean(picked.isEmbed))
+                              }}
+                            >
+                              {streamOptions.map((opt, idx) => (
+                                <option key={idx} value={opt.url}>
+                                  {opt.quality || 'HD'}{opt.server ? ` (${opt.server})` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="mv-qpill">{detail.quality || 'HD'}</span>
+                          )}
+                        </div>
+
+                        <button type="button" className="mv-fsbtn" onClick={toggleFullscreen}>
+                          {isFullscreen ? (
+                            <>
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" /></svg>
+                              Exit Full
+                            </>
+                          ) : (
+                            <>
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" /></svg>
+                              Fullscreen
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   ) : detail.trailer && ytEmbed(detail.trailer) ? (
-                    <div className="mv-player"><iframe src={ytEmbed(detail.trailer)} allowFullScreen title="Trailer" /></div>
+                    <div className="mv-player-wrap">
+                      <div className="mv-player" ref={playerBoxRef}>
+                        <iframe src={ytEmbed(detail.trailer)} allow="autoplay; fullscreen" allowFullScreen title="Trailer" />
+                      </div>
+                    </div>
                   ) : null}
 
                   {detail.trailer && playerMode === 'movie' && (
@@ -607,8 +713,17 @@ const CSS = `
 .mv-dload{display:flex;align-items:center;justify-content:center;gap:10px;padding:34px 10px;color:#94a3b8;font-size:13px}
 .mv-spin{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.2);border-top-color:#ef4444;animation:rot .7s linear infinite}
 @keyframes rot{to{transform:rotate(360deg)}}
-.mv-player{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;margin-bottom:12px;background:#000}
-.mv-player iframe,.mv-player video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.mv-player-wrap{margin-bottom:14px}
+.mv-player{position:relative;aspect-ratio:16/9;border-radius:16px 16px 0 0;overflow:hidden;background:#000}
+.mv-player:fullscreen,.mv-player:-webkit-full-screen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
+.mv-player iframe,.mv-player video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:contain}
+.mv-pbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:0 0 14px 14px;background:rgba(6,10,20,.96);border:1px solid rgba(255,255,255,.09);border-top:0}
+.mv-qsel{display:flex;align-items:center;gap:8px;min-width:0}
+.mv-qlabel{font-size:11.5px;font-weight:700;color:#94a3b8;white-space:nowrap}
+.mv-qsel select{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:5px 8px;font:700 12px inherit;outline:0;max-width:190px;cursor:pointer}
+.mv-qsel select option{background:#0f172a;color:#fff}
+.mv-qpill{padding:4px 9px;border-radius:8px;background:rgba(239,68,68,.18);color:#fca5a5;font-size:11.5px;font-weight:800}
+.mv-fsbtn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;border:0;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;font:700 12px inherit;cursor:pointer;white-space:nowrap}
 .mv-pmode{display:flex;gap:8px;margin-bottom:14px}
 .mv-pmode button{padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#cbd5e1;font:700 12px inherit;cursor:pointer}
 .mv-pmode button.on{background:#ef4444;border-color:#ef4444;color:#fff}
