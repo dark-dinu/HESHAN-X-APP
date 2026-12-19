@@ -232,6 +232,42 @@ export async function GET(req: Request) {
     const episode = searchParams.get('episode') || '1'
     const episodeIndex = searchParams.get('episode_index') || '0'
 
+    /* ---------------- VIDEO STREAM PROXY (With Referer & Range Support) ---------------- */
+    if (action === 'stream') {
+      const target = searchParams.get('url') || ''
+      if (!target || !/^https?:\/\//i.test(target)) {
+        return NextResponse.json({ error: 'Invalid stream URL' }, { status: 400 })
+      }
+      const range = req.headers.get('range')
+      const reqHeaders: Record<string, string> = {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      }
+      if (target.includes('workers.dev') || target.includes('cartoons')) {
+        reqHeaders['Referer'] = 'https://cartoons.lk/'
+        reqHeaders['Origin'] = 'https://cartoons.lk'
+      }
+      if (range) reqHeaders['Range'] = range
+
+      const upstream = await fetch(target, { headers: reqHeaders })
+      if (!upstream.ok && upstream.status !== 206) {
+        return NextResponse.json({ error: `Stream HTTP ${upstream.status}` }, { status: upstream.status })
+      }
+
+      const headers = new Headers()
+      headers.set('Content-Type', upstream.headers.get('content-type') || 'video/mp4')
+      headers.set('Accept-Ranges', 'bytes')
+      const contentRange = upstream.headers.get('content-range')
+      const contentLength = upstream.headers.get('content-length')
+      if (contentRange) headers.set('Content-Range', contentRange)
+      if (contentLength) headers.set('Content-Length', contentLength)
+
+      return new NextResponse(upstream.body, {
+        status: upstream.status === 206 ? 206 : 200,
+        headers,
+      })
+    }
+
     /* ---------------- DIRECT FILE DOWNLOAD PROXY ---------------- */
     if (action === 'download') {
       const target = searchParams.get('url') || ''
@@ -242,7 +278,14 @@ export async function GET(req: Request) {
       if (!isDirectVideoUrl(target) && !target.includes('download/proxy') && !target.includes('subtitles')) {
         return NextResponse.redirect(target)
       }
-      const upstream = await fetch(target, { headers: { 'User-Agent': 'Mozilla/5.0' } })
+      const reqHeaders: Record<string, string> = {
+        'User-Agent': 'Mozilla/5.0',
+      }
+      if (target.includes('workers.dev') || target.includes('cartoons')) {
+        reqHeaders['Referer'] = 'https://cartoons.lk/'
+        reqHeaders['Origin'] = 'https://cartoons.lk'
+      }
+      const upstream = await fetch(target, { headers: reqHeaders })
       if (!upstream.ok || !upstream.body) {
         return NextResponse.redirect(target)
       }
@@ -389,7 +432,7 @@ export async function GET(req: Request) {
             label: d.download?.file_name || `${d.title || 'Movie'} (.mkv)`,
             quality: 'HD MKV',
             size: String(d.download?.file_size || 'Direct File'),
-            url: String(dlUrl),
+            url: `/api/movies?action=stream&url=${encodeURIComponent(String(dlUrl))}`,
             directUrl: toProxyDownload(String(dlUrl), d.download?.file_name || `${d.title || 'movie'}.mkv`),
             server: 'WildShare Direct',
             isStream: true,
@@ -401,7 +444,7 @@ export async function GET(req: Request) {
               episode: String(ep.episode_number || idx + 1),
               title: String(ep.title || `Episode ${idx + 1}`),
               url: String(ep.wildshare_url || ep.url || ''),
-              streamUrl: String(ep.wildshare_url || ep.url || ''),
+              streamUrl: `/api/movies?action=stream&url=${encodeURIComponent(String(ep.wildshare_url || ep.url || ''))}`,
               directUrl: toProxyDownload(String(ep.wildshare_url || ep.url || ''), `Ep${ep.episode_number || idx + 1}.mkv`),
               quality: 'MKV',
               size: String(ep.file_size || ''),
@@ -783,7 +826,7 @@ export async function GET(req: Request) {
             label: `Episode ${Number(episodeIndex) + 1} (Direct R2 Stream & DL)`,
             quality: 'HD MP4',
             size: 'Fast Server',
-            url: String(stream),
+            url: `/api/movies?action=stream&url=${encodeURIComponent(String(stream))}`,
             directUrl: String(fast || stream),
             server: 'CartoonsLK R2',
             isStream: true,
