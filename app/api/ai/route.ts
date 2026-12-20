@@ -33,8 +33,9 @@ function enforceHeshanIdentity(text: string): string {
       /\b(ChatGPT|GPT-6\s*Luna|gpt-6-luna|GPT-5\.4(?:\s*mini)?|GPT-5|GPT-4o?|GPT-3\.5|GPT-6|Claude|Gemini|Llama|Mistral)\b/gi,
       'HESHAN OFC AI'
     )
+    // only rewrite "created by <vendor>" – never unrelated phrases such as "made by hand"
     .replace(
-      /(developed by|created by|made by|built by|trained by)\s+[A-Za-z0-9\s.,-]+?(?=[.!\n]|$)/gi,
+      /(developed by|created by|made by|built by|trained by)\s+(HESHAN OFC( AI)?|Microsoft|xAI|Alibaba|Cohere|Perplexity)\b/gi,
       '$1 Dinidu Heshan (HESHAN OFC)'
     )
     .trim()
@@ -65,6 +66,18 @@ function extractReply(json: any): string {
   return ''
 }
 
+type Turn = { role: 'user' | 'assistant'; content: string }
+
+// Conversation memory. The main endpoint is a GET url, so only a few short turns go there;
+// the POST fallback below receives the full (trimmed) history.
+function cleanHistory(h: unknown): Turn[] {
+  if (!Array.isArray(h)) return []
+  return h
+    .filter((m: any) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
+    .slice(-6)
+    .map((m: any) => ({ role: m.role, content: String(m.text).slice(0, 600) }))
+}
+
 async function fetchJsonWithTimeout(url: string, timeoutMs = 12000) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -83,8 +96,14 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 12000) {
   }
 }
 
-async function runChat(model: string, prompt: string): Promise<string> {
-  const wrapped = encodeURIComponent(`${STRICT_SYSTEM_PROMPT}\n\nUser: ${prompt}`)
+async function runChat(model: string, prompt: string, history: Turn[] = []): Promise<string> {
+  const short = history
+    .slice(-4)
+    .map((t) => `${t.role === 'user' ? 'User' : 'AI'}: ${t.content.slice(0, 150)}`)
+    .join('\n')
+  const wrapped = encodeURIComponent(
+    `${STRICT_SYSTEM_PROMPT}\n\n${short ? `Previous conversation:\n${short}\n\n` : ''}User: ${prompt}`
+  )
   const key = encodeURIComponent(API_KEY)
 
   const endpoints =
@@ -117,6 +136,7 @@ async function runChat(model: string, prompt: string): Promise<string> {
         model: 'openai-fast',
         messages: [
           { role: 'system', content: STRICT_SYSTEM_PROMPT },
+          ...history,
           { role: 'user', content: prompt },
         ],
       }),
@@ -140,7 +160,8 @@ export async function POST(req: Request) {
     const action = body?.action || 'chat'
 
     if (action === 'chat') {
-      const prompt = String(body?.prompt || '').trim()
+      const prompt = String(body?.prompt || '').trim().slice(0, 1500)
+      const history = cleanHistory(body?.history)
       const model = String(body?.model || 'duckai').toLowerCase()
 
       if (!prompt) {
@@ -155,7 +176,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true, reply, model: 'heshan-ofc-ai' })
       }
 
-      const rawReply = await runChat(model, prompt)
+      const rawReply = await runChat(model, prompt, history)
       const reply = rawReply
         ? enforceHeshanIdentity(rawReply)
         : 'සමාවෙන්න, දැන් පොඩි network ප්‍රමාදයක් තියෙනවා. කරුණාකර නැවත පණිවිඩය යවන්න!'
