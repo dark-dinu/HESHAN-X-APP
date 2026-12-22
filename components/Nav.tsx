@@ -2,8 +2,11 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import AuthModal, { AuthUser } from './AuthModal'
-import AdminModal from './AdminModal'
+import dynamic from 'next/dynamic'
+import type { AuthUser } from './AuthModal'
+const AuthModal = dynamic(() => import('./AuthModal'), { ssr: false })
+const AdminModal = dynamic(() => import('./AdminModal'), { ssr: false })
+import Plans from './Plans'
 import { LangCode, useI18n } from './I18nProvider'
 
 type ExtendedUser = AuthUser & {
@@ -896,6 +899,7 @@ export default function Nav() {
               ))}
             </div>
 
+            <Plans />
             <a
               href={whatsappVipUrl}
               target="_blank"
@@ -969,8 +973,8 @@ export default function Nav() {
         </div>
       )}
 
-      <AuthModal open={modalOpen} onClose={() => setModalOpen(false)} onSuccess={(u) => setUser(u)} />
-      {isOwner && <AdminModal open={adminOpen} onClose={() => setAdminOpen(false)} />}
+      {modalOpen && <AuthModal open={modalOpen} onClose={() => setModalOpen(false)} onSuccess={(u) => setUser(u)} />}
+      {isOwner && adminOpen && <AdminModal open={adminOpen} onClose={() => setAdminOpen(false)} />}
     </>
   )
 }
