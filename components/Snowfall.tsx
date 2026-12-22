@@ -9,11 +9,11 @@ export default function Snowfall() {
   useEffect(() => {
     if (!snowOn || dataSaver) return
     const container = containerRef.current
-    if (!container) return
+    if (!container || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     container.innerHTML = ''
     const isMobile = window.innerWidth < 520
-    const count = isMobile ? 32 : 55
+    const count = isMobile ? 16 : 30
 
     type Flake = {
       el: HTMLSpanElement
@@ -41,7 +41,6 @@ export default function Snowfall() {
       el.style.height = `${size}px`
       el.style.borderRadius = '50%'
       el.style.background = 'radial-gradient(circle, #ffffff 10%, rgba(224,242,254,0.85) 60%, rgba(255,255,255,0) 100%)'
-      el.style.boxShadow = '0 0 8px rgba(255, 255, 255, 0.8)'
       el.style.opacity = String(opacity)
       el.style.pointerEvents = 'none'
       el.style.willChange = 'transform'
