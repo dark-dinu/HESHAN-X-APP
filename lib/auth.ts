@@ -14,6 +14,7 @@ export interface IUser {
   provider: 'credentials' | 'google'
   plan: UserPlan
   createdAt: Date
+  premiumUntil?: Date | null
 }
 
 const UserSchema = new mongoose.Schema<IUser>({
@@ -24,6 +25,14 @@ const UserSchema = new mongoose.Schema<IUser>({
   provider: { type: String, enum: ['credentials', 'google'], default: 'credentials' },
   plan: { type: String, enum: ['normal', 'premium'], default: 'normal' },
   createdAt: { type: Date, default: Date.now },
+  premiumUntil: { type: Date, default: null }, // null = lifetime
+})
+
+// Expired premium reads as normal on every find
+UserSchema.post(/^find/, function (res: any) {
+  for (const u of [res].flat()) {
+    if (u?.premiumUntil && new Date(u.premiumUntil).getTime() < Date.now()) u.plan = 'normal'
+  }
 })
 
 export const User: Model<IUser> =
