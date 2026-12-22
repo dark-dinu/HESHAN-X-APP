@@ -1,7 +1,7 @@
 'use client'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 
-type U = { id: string; name: string; email: string; plan: 'normal' | 'premium'; isOwner?: boolean }
+type U = { id: string; name: string; email: string; plan: 'normal' | 'premium'; isOwner?: boolean; premiumUntil?: string | null }
 type Overview = {
   users: { total: number; premium: number; new7d: number; new24h: number }
   online: number
@@ -12,8 +12,11 @@ type Overview = {
   topTracks: { id: string; title: string; artist: string; thumbnail?: string; searchCount: number; playCount: number }[]
   recentUsers: { id: string; name: string; email: string; plan: string; provider?: string; createdAt: string }[]
 }
-type Tab = 'overview' | 'users' | 'music'
+type Tab = 'overview' | 'users' | 'music' | 'ads'
 type Msg = { ok: boolean; text: string } | null
+
+import { BarChart3, Users, Music, Megaphone } from 'lucide-react'
+import AdSettings from './AdSettings'
 
 const nf = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n))
 const ago = (iso: string) => {
@@ -60,17 +63,17 @@ export default function AdminModal({ open, onClose }: { open: boolean; onClose: 
     return () => { clearInterval(id); document.body.style.overflow = prev; document.removeEventListener('keydown', esc) }
   }, [open, load, onClose])
 
-  const setPlan = async (email: string, plan: 'premium' | 'normal') => {
+  const setPlan = async (email: string, plan: 'premium' | 'normal', days = 0) => {
     const e = email.trim().toLowerCase()
     if (!e) return setMsg({ ok: false, text: 'Email ලිපිනයක් ඇතුළත් කරන්න හෝ තෝරන්න.' })
     setBusy(e); setMsg(null)
     try {
-      const r = await fetch('/api/admin/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: e, plan }) })
+      const r = await fetch('/api/admin/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: e, plan, days }) })
       const d = await r.json()
       if (!r.ok) setMsg({ ok: false, text: d.error || 'Failed' })
       else {
         setMsg({ ok: true, text: `${e} → ${plan === 'premium' ? '⭐ PREMIUM' : 'Normal'}` })
-        setUsers((p) => p.map((u) => (u.email === e ? { ...u, plan } : u)))
+        setUsers((p) => p.map((u) => (u.email === e ? { ...u, plan, premiumUntil: d.user.premiumUntil } : u)))
         setOv((o) => (o ? { ...o, users: { ...o.users, premium: o.users.premium + (plan === 'premium' ? 1 : -1) } } : o))
       }
     } catch { setMsg({ ok: false, text: 'Network error' }) }
@@ -111,7 +114,7 @@ export default function AdminModal({ open, onClose }: { open: boolean; onClose: 
           <button onClick={load} aria-label="Refresh" className={loading ? 'spin' : ''}>↻</button>
           <button onClick={onClose} aria-label="Close">✕</button>
         </header>
-        <nav>{(['overview', 'users', 'music'] as Tab[]).map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'overview' ? '📊 Overview' : t === 'users' ? '👥 Users' : '🎵 Music'}</button>)}</nav>
+        <nav>{(['overview', 'users', 'music', 'ads'] as Tab[]).map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'overview' ? <BarChart3 size={15} /> : t === 'users' ? <Users size={15} /> : t === 'music' ? <Music size={15} /> : <Megaphone size={15} />} {t}</button>)}</nav>
         {msg && <div className={`ad-msg ${msg.ok ? 'ok' : 'er'}`}>{msg.text}</div>}
 
         <div className="ad-body">
@@ -150,7 +153,7 @@ export default function AdminModal({ open, onClose }: { open: boolean; onClose: 
               </div>
               <div className="ad-seg">{(['all', 'premium', 'normal'] as const).map((f) => <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{f}</button>)}</div>
               {q.includes('@') && !shown.length && (
-                <div className="ad-act"><button className="gold" disabled={!!busy} onClick={() => setPlan(q, 'premium')}>⭐ Unlock Premium for {q}</button></div>
+                <div className="ad-act"><button className="gold" disabled={!!busy} onClick={() => setPlan(q, 'premium', 30)}>⭐ 30 days Premium: {q}</button></div>
               )}
               <small className="ad-cnt">{shown.length} users</small>
               {shown.map((u) => (
@@ -158,14 +161,20 @@ export default function AdminModal({ open, onClose }: { open: boolean; onClose: 
                   <span className="av">{u.name.slice(0, 1).toUpperCase()}</span>
                   <span><b>{u.name} {u.isOwner && '👑'}</b><small>{u.email}</small></span>
                   {u.isOwner ? <em className="pill gold">OWNER</em> : (
-                    <button className={`pill ${u.plan === 'premium' ? 'gold' : ''}`} disabled={busy === u.email} onClick={() => setPlan(u.email, u.plan === 'premium' ? 'normal' : 'premium')}>
-                      {busy === u.email ? '…' : u.plan === 'premium' ? '⭐ Premium' : 'Make Premium'}
-                    </button>
+                    <select className={`pill ${u.plan === 'premium' ? 'gold' : ''}`} value="" disabled={busy === u.email} onChange={(e) => { const v = e.target.value; setPlan(u.email, v === 'n' ? 'normal' : 'premium', Number(v) || 0) }}>
+                      <option value="" disabled>{u.plan !== 'premium' ? 'Normal' : u.premiumUntil ? `⭐ ${new Date(u.premiumUntil).toLocaleDateString('en-GB')}` : '⭐ Lifetime'}</option>
+                      <option value="7">7 days · LKR 50</option>
+                      <option value="30">30 days · LKR 300</option>
+                      <option value="life">Lifetime · LKR 700</option>
+                      <option value="n">Normal</option>
+                    </select>
                   )}
                 </div>
               ))}
             </>
           )}
+
+          {tab === 'ads' && <AdSettings />}
 
           {tab === 'music' && (
             <>
@@ -198,7 +207,7 @@ const CSS = `
 .ad header .spin{animation:adR .8s linear infinite}@keyframes adR{to{transform:rotate(360deg)}}
 .ad-live{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#4ade80}.ad-live i{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 0 rgba(74,222,128,.6);animation:adP 1.8s infinite}
 @keyframes adP{70%{box-shadow:0 0 0 7px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
-.ad nav{display:flex;gap:6px;padding:10px 16px 0}.ad nav button{flex:1;padding:9px 4px;border:0;border-radius:10px;background:rgba(255,255,255,.05);color:#94a3b8;font-weight:700;font-size:12.5px;cursor:pointer}
+.ad nav{display:flex;gap:6px;padding:10px 16px 0}.ad nav button{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;text-transform:capitalize;padding:9px 4px;border:0;border-radius:10px;background:rgba(255,255,255,.05);color:#94a3b8;font-weight:700;font-size:12.5px;cursor:pointer}
 .ad nav .on{background:#facc15;color:#0b0f19}
 .ad-msg{margin:10px 16px 0;padding:9px 12px;border-radius:10px;font-size:12.5px}.ad-msg.ok{background:rgba(34,197,94,.14);color:#86efac}.ad-msg.er{background:rgba(239,68,68,.14);color:#fca5a5}
 .ad-body{flex:1;overflow-y:auto;padding:12px 16px 24px;-webkit-overflow-scrolling:touch}
