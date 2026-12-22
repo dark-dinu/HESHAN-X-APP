@@ -1,10 +1,12 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import Plans from './Plans'
 
 // Paste your Adsterra / Monetag 300x250 script URL & container ID here when ready:
 const AD_SCRIPT_SRC = ''
 const AD_CONTAINER_ID = 'heshan-ad-slot-300x250'
 const SKIP_SECONDS = 5
+
 
 export default function FullScreenAdModal({
   open,
@@ -14,15 +16,19 @@ export default function FullScreenAdModal({
   onClose: () => void
 }) {
   const [secondsLeft, setSecondsLeft] = useState(SKIP_SECONDS)
+  const [ad, setAd] = useState<any>(null)
   const slotRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!open) return
     setSecondsLeft(SKIP_SECONDS)
+    fetch('/api/ads', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
+      setAd(d.ad)
+      if (d.ad?.url) setSecondsLeft(d.ad.seconds)
+    }).catch(() => {})
     const interval = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
-          clearInterval(interval)
           return 0
         }
         return prev - 1
@@ -116,7 +122,13 @@ export default function FullScreenAdModal({
           </button>
         </div>
 
-        {AD_SCRIPT_SRC ? (
+        {ad?.url ? (
+          <a href={ad.link || undefined} target="_blank" rel="noopener noreferrer">
+            {ad.type === 'video'
+              ? <video src={ad.url} autoPlay muted loop playsInline controls style={{ width: '100%', borderRadius: 14 }} />
+              : <img src={ad.url} alt="Advertisement" style={{ width: '100%', borderRadius: 14 }} />}
+          </a>
+        ) : AD_SCRIPT_SRC ? (
           <div id={AD_CONTAINER_ID} ref={slotRef} style={{ minHeight: 250, display: 'grid', placeItems: 'center' }} />
         ) : (
           <div>
@@ -143,6 +155,7 @@ export default function FullScreenAdModal({
             <p style={{ margin: '0 0 16px', fontSize: 13, lineHeight: 1.5, color: '#94a3b8' }}>
               Upgrade to <strong style={{ color: '#fff' }}>HESHAN OFC Premium</strong> for Unlimited HD Video &amp; 320kbps Music Downloads with Zero Ads!
             </p>
+            <Plans />
             <a
               href="https://wa.me/94719845166?text=Hi%20HESHAN%20OFC%2C%20I%20want%20to%20unlock%20VIP%20Premium%20(Unlimited%20%2B%20Ad-Free)!"
               target="_blank"
