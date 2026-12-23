@@ -1,0 +1,118 @@
+// WhatsApp admin bot (Baileys). Session is kept in MongoDB so it survives restarts.
+import mongoose from 'mongoose'
+import { connectDB } from '@/lib/mongodb'
+import { User } from '@/lib/auth'
+
+const G = globalThis as any
+G.__wa = G.__wa || { sock: null, linked: false, number: '', starting: false }
+const S = G.__wa
+
+const col = () => mongoose.connection.db!.collection('wa_auth')
+const admins = () => (process.env.WA_ADMINS || '').split(',').map((v) => v.replace(/\D/g, '')).filter(Boolean)
+
+async function mongoAuth(B: any) {
+  const read = async (id: string) => { const d = await col().findOne({ _id: id } as any); return d ? JSON.parse(d.v, B.BufferJSON.reviver) : null }
+  const write = (id: string, v: any) => col().updateOne({ _id: id } as any, { $set: { v: JSON.stringify(v, B.BufferJSON.replacer) } }, { upsert: true })
+  const creds = (await read('creds')) || B.initAuthCreds()
+  return {
+    state: {
+      creds,
+      keys: {
+        get: async (type: string, ids: string[]) => {
+          const out: any = {}
+          await Promise.all(ids.map(async (id) => {
+            let v = await read(`${type}-${id}`)
+            if (type === 'app-state-sync-key' && v) v = B.proto.Message.AppStateSyncKeyData.fromObject(v)
+            out[id] = v
+          }))
+          return out
+        },
+        set: async (data: any) => {
+          await Promise.all(Object.entries(data).flatMap(([t, m]: any) => Object.entries(m).map(([id, v]) => v ? write(`${t}-${id}`, v) : col().deleteOne({ _id: `${t}-${id}` } as any))))
+        },
+      },
+    },
+    saveCreds: () => write('creds', creds),
+  }
+}
+
+const HELP = `🤖 HESHAN X Admin
+👑 .premium email → Lifetime
+👑 .premium 7 email → 7 days
+👑 .premium 30 email → 30 days
+👤 .normal email → Normal
+ℹ️ .info email → user status
+📊 .stats → totals
+(email without @ = @gmail.com)`
+
+async function run(text: string) {
+  const [cmd, ...args] = text.trim().split(/\s+/)
+  const c = cmd.toLowerCase().slice(1)
+  if (c === 'help' || c === 'menu') return HELP
+  await connectDB()
+  if (c === 'stats') {
+    const [t, p] = await Promise.all([User.countDocuments(), User.countDocuments({ plan: 'premium', $or: [{ premiumUntil: null }, { premiumUntil: { $gt: new Date() } }] })])
+    return `📊 Users: ${t}\n👑 Premium: ${p}`
+  }
+  const days = Number(args.find((a) => a === '7' || a === '30')) || 0
+  const raw = args.find((a) => a !== '7' && a !== '30' && a !== 'life')?.replace(/[<>(),]/g, '').toLowerCase()
+  if (!raw) return '⚠️ Email missing.\n\n' + HELP
+  const email = raw.includes('@') ? raw : `${raw}@gmail.com`
+  if (c === 'info') {
+    const u: any = await User.findOne({ email }).lean()
+    if (!u) return `❌ ${email} not found`
+    return `👤 ${u.name}\n${email}\nPlan: ${u.plan}${u.plan === 'premium' ? ' · ' + (u.premiumUntil ? 'until ' + new Date(u.premiumUntil).toLocaleDateString('en-GB') : 'Lifetime') : ''}`
+  }
+  if (c === 'premium' || c === 'primium' || c === 'normal') {
+    const premium = c !== 'normal'
+    const u: any = await User.findOneAndUpdate({ email }, { $set: { plan: premium ? 'premium' : 'normal', premiumUntil: premium && days ? new Date(Date.now() + days * 864e5) : null } }, { new: true }).lean()
+    if (!u) return `❌ ${email} not found (user must sign up first)`
+    return premium ? `✅ ${email} → Premium (${days ? days + ' days' : 'Lifetime'})` : `✅ ${email} → Normal`
+  }
+  return '❓ Unknown command. Send .help'
+}
+
+export async function startBot() {
+  if (S.sock || S.starting) return
+  S.starting = true
+  try {
+    await connectDB()
+    const B: any = await import('@whiskeysockets/baileys')
+    const pino = (await import('pino')).default
+    const { state, saveCreds } = await mongoAuth(B)
+    const make = B.makeWASocket || B.default
+    const sock = make({ auth: state, logger: pino({ level: 'silent' }), printQRInTerminal: false, browser: ['HESHAN X', 'Chrome', '1.0'] })
+    S.sock = sock
+    S.linked = !!state.creds.registered
+    sock.ev.on('creds.update', saveCreds)
+    sock.ev.on('connection.update', async ({ connection, lastDisconnect }: any) => {
+      if (connection === 'open') { S.linked = true; S.number = String(sock.user?.id || '').split(/[:@]/)[0] }
+      if (connection === 'close') {
+        S.sock = null; S.starting = false
+        if (lastDisconnect?.error?.output?.statusCode === B.DisconnectReason.loggedOut) {
+          S.linked = false; S.number = ''
+          await col().deleteMany({})
+        } else setTimeout(() => startBot().catch(() => {}), 3000)
+      }
+    })
+    sock.ev.on('messages.upsert', async ({ messages }: any) => {
+      for (const m of messages) {
+        const text = m.message?.conversation || m.message?.extendedTextMessage?.text || ''
+        if (!text.startsWith('.') || !m.key.remoteJid) continue
+        const from = String(m.key.participant || m.key.remoteJid).split('@')[0]
+        if (!m.key.fromMe && !admins().includes(from)) continue
+        try { await sock.sendMessage(m.key.remoteJid, { text: await run(text) }, { quoted: m }) }
+        catch (e: any) { await sock.sendMessage(m.key.remoteJid, { text: '⚠️ ' + (e?.message || 'Error') }) }
+      }
+    })
+  } finally { S.starting = false }
+}
+
+export const status = () => ({ linked: S.linked, number: S.number, running: !!S.sock })
+
+export async function pairCode(number: string) {
+  if (!S.sock) await startBot()
+  if (S.linked) throw new Error('Already linked')
+  await new Promise((r) => setTimeout(r, 2500))
+  return S.sock.requestPairingCode(number.replace(/\D/g, ''))
+}
