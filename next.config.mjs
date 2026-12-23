@@ -10,6 +10,7 @@ const nextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   compress: true,
+  serverExternalPackages: ['@whiskeysockets/baileys', 'pino'],
   experimental: { optimizePackageImports: ['firebase'] },
   async headers() {
     return [
