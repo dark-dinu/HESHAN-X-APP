@@ -1,10 +1,10 @@
-// WhatsApp admin bot (Baileys). Session is kept in MongoDB so it survives restarts.
+// WhatsApp admin bot (Baileys). Lightweight, low ban-risk, MongoDB session.
 import mongoose from 'mongoose'
 import { connectDB } from '@/lib/mongodb'
 import { User } from '@/lib/auth'
 
 const G = globalThis as any
-G.__wa = G.__wa || { sock: null, linked: false, number: '', busy: false, qr: '' }
+G.__wa = G.__wa || { sock: null, linked: false, number: '', busy: false, qr: '', lastAlert: 0 }
 const S = G.__wa
 
 const col = () => mongoose.connection.db!.collection('wa_auth')
@@ -78,16 +78,44 @@ const HELP = `🤖 HESHAN X Admin
 👑 .premium email → Lifetime
 👑 .premium 7 email → 7 days
 👑 .premium 30 email → 30 days
+➕ .adddays email 15 → Add days
 👤 .normal email → Normal
-ℹ️ .info email → user status
-📊 .stats → totals
-(email without @ = @gmail.com)`
+ℹ️ .info email → User status
+🔍 .find name/email → Search users
+👥 .users → Last 10 signups
+📊 .stats → Totals
+💾 .backup → Export users CSV
+⚡ .ping → Speed & RAM
+🌐 .web → Official Web App Link`
 
-async function run(text: string) {
+function fmtUser(u: any) {
+  const isPrem = u.plan === 'premium' && (!u.premiumUntil || new Date(u.premiumUntil) > new Date())
+  const exp = u.premiumUntil ? new Date(u.premiumUntil).toLocaleDateString('en-GB') : 'Lifetime'
+  return `👤 ${u.name || 'No name'}\n📧 ${u.email}\n⭐ Plan: ${isPrem ? 'Premium (' + exp + ')' : 'Normal'}`
+}
+
+async function run(sock: any, jid: string, text: string, m: any) {
   const [cmd, ...args] = text.trim().split(/\s+/)
   const c = cmd.toLowerCase().slice(1)
+
   if (c === 'help' || c === 'menu') return HELP
+
+  if (c === 'web' || c === 'link') {
+    return `🌐 *HESHAN OFC — Official Web App*
+
+AI Tools, Music, Movies, Images සහ Downloader ඇතුළු සියලුම පහසුකම් එකම තැනකින් ලේසියෙන්ම පාවිච්චි කරන්න.
+
+🔗 https://app.heshanofc.site`
+  }
+
+  if (c === 'ping') {
+    const mem = Math.round(process.memoryUsage().rss / 1024 / 1024)
+    const up = Math.floor(process.uptime() / 60)
+    return `⚡ Bot Online\n💾 RAM: ${mem} MB\n⏱️ Uptime: ${up} min`
+  }
+
   await connectDB()
+
   if (c === 'stats') {
     const [t, p] = await Promise.all([
       User.countDocuments(),
@@ -98,6 +126,66 @@ async function run(text: string) {
     ])
     return `📊 Users: ${t}\n👑 Premium: ${p}`
   }
+
+  if (c === 'users') {
+    const list: any[] = await User.find({}, { name: 1, email: 1, plan: 1 })
+      .sort({ _id: -1 })
+      .limit(10)
+      .lean()
+    if (!list.length) return 'No users found.'
+    return '👥 Last 10 Users:\n\n' + list.map((u, i) => `${i + 1}. ${u.name || '-'} (${u.plan})\n   ${u.email}`).join('\n')
+  }
+
+  if (c === 'find') {
+    const q = args.join(' ').trim()
+    if (!q) return '⚠️ Example: .find dinidu'
+    const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+    const list: any[] = await User.find({ $or: [{ email: rx }, { name: rx }] })
+      .limit(5)
+      .lean()
+    if (!list.length) return `❌ No users matching "${q}"`
+    return list.map(fmtUser).join('\n\n')
+  }
+
+  if (c === 'backup') {
+    const list: any[] = await User.find({}, { name: 1, email: 1, plan: 1, premiumUntil: 1 }).lean()
+    const rows = ['name,email,plan,premiumUntil']
+    for (const u of list) {
+      const name = String(u.name || '').replace(/,/g, ' ')
+      const exp = u.premiumUntil ? new Date(u.premiumUntil).toISOString().split('T')[0] : ''
+      rows.push(`${name},${u.email},${u.plan || 'normal'},${exp}`)
+    }
+    const buf = Buffer.from(rows.join('\n'), 'utf-8')
+    const date = new Date().toISOString().split('T')[0]
+    await sock.sendMessage(
+      jid,
+      {
+        document: buf,
+        fileName: `heshan-users-${date}.csv`,
+        mimetype: 'text/csv',
+        caption: `💾 Backup complete (${list.length} users)`,
+      },
+      { quoted: m }
+    )
+    return null
+  }
+
+  if (c === 'adddays') {
+    const days = Number(args.find((a) => /^\d+$/.test(a))) || 0
+    const raw = args.find((a) => !/^\d+$/.test(a))?.replace(/[<>(),]/g, '').toLowerCase()
+    if (!raw || !days) return '⚠️ Example: .adddays user@gmail.com 15'
+    const email = raw.includes('@') ? raw : `${raw}@gmail.com`
+    const existing: any = await User.findOne({ email }).lean()
+    if (!existing) return `❌ ${email} not found`
+    const base =
+      existing.premiumUntil && new Date(existing.premiumUntil) > new Date()
+        ? new Date(existing.premiumUntil).getTime()
+        : Date.now()
+    const nextDate = new Date(base + days * 864e5)
+    await User.updateOne({ email }, { $set: { plan: 'premium', premiumUntil: nextDate } })
+    return `✅ ${email}\n+${days} days added (until ${nextDate.toLocaleDateString('en-GB')})`
+  }
+
   const days = Number(args.find((a) => a === '7' || a === '30')) || 0
   const raw = args
     .find((a) => a !== '7' && a !== '30' && a !== 'life')
@@ -105,18 +193,13 @@ async function run(text: string) {
     .toLowerCase()
   if (!raw) return '⚠️ Email missing.\n\n' + HELP
   const email = raw.includes('@') ? raw : `${raw}@gmail.com`
+
   if (c === 'info') {
     const u: any = await User.findOne({ email }).lean()
     if (!u) return `❌ ${email} not found`
-    return `👤 ${u.name}\n${email}\nPlan: ${u.plan}${
-      u.plan === 'premium'
-        ? ' · ' +
-          (u.premiumUntil
-            ? 'until ' + new Date(u.premiumUntil).toLocaleDateString('en-GB')
-            : 'Lifetime')
-        : ''
-    }`
+    return fmtUser(u)
   }
+
   if (c === 'premium' || c === 'primium' || c === 'normal') {
     const premium = c !== 'normal'
     const u: any = await User.findOneAndUpdate(
@@ -135,7 +218,24 @@ async function run(text: string) {
       ? `✅ ${email} → Premium (${days ? days + ' days' : 'Lifetime'})`
       : `✅ ${email} → Normal`
   }
+
   return '❓ Unknown command. Send .help'
+}
+
+// Call this from your signup/error routes to get instant admin alerts (rate-limited for safety)
+export async function notifyAdmin(message: string) {
+  try {
+    if (!S.sock || !S.linked) return
+    const now = Date.now()
+    if (now - S.lastAlert < 4000) return
+    S.lastAlert = now
+    const list = admins()
+    if (!list.length) return
+    const jid = `${list[0]}@s.whatsapp.net`
+    await S.sock.sendMessage(jid, { text: message })
+  } catch (e: any) {
+    log('alert failed', e?.message)
+  }
 }
 
 async function open() {
@@ -187,7 +287,6 @@ async function open() {
         S.number = ''
         await col().deleteMany({})
       } else {
-        // loggedOut නැති ඕනෑම disconnect එකකදී තත්පර 3කින් auto reconnect
         setTimeout(() => startBot().catch((e) => log('restart failed', e?.message)), 3000)
       }
     }
@@ -201,7 +300,8 @@ async function open() {
       const from = String(m.key.participant || m.key.remoteJid).split('@')[0]
       if (!m.key.fromMe && !admins().includes(from)) continue
       try {
-        await sock.sendMessage(m.key.remoteJid, { text: await run(text) }, { quoted: m })
+        const res = await run(sock, m.key.remoteJid, text, m)
+        if (res) await sock.sendMessage(m.key.remoteJid, { text: res }, { quoted: m })
       } catch (e: any) {
         await sock.sendMessage(m.key.remoteJid, { text: '⚠️ ' + (e?.message || 'Error') })
       }
