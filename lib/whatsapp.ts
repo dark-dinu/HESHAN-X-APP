@@ -158,6 +158,8 @@ async function open() {
     browser: B.Browsers.ubuntu('Chrome'),
     markOnlineOnConnect: false,
     syncFullHistory: false,
+    keepAliveIntervalMs: 30000,
+    connectTimeoutMs: 60000,
     ...(latest?.version ? { version: latest.version } : {}),
   })
 
@@ -184,8 +186,9 @@ async function open() {
         S.linked = false
         S.number = ''
         await col().deleteMany({})
-      } else if (isLinked() || code === B.DisconnectReason.restartRequired) {
-        setTimeout(() => startBot().catch((e) => log('restart failed', e?.message)), 2000)
+      } else {
+        // loggedOut නැති ඕනෑම disconnect එකකදී තත්පර 3කින් auto reconnect
+        setTimeout(() => startBot().catch((e) => log('restart failed', e?.message)), 3000)
       }
     }
   })
@@ -242,7 +245,6 @@ export async function startQR() {
     await connectDB()
     await col().deleteMany({})
     await open()
-    // Wait up to 12s for QR
     for (let i = 0; i < 24; i++) {
       if (S.qr) return S.qr
       await new Promise((r) => setTimeout(r, 500))
