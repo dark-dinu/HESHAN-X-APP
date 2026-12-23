@@ -12,7 +12,7 @@
     "react-dom": "^19.0.0",
     "yt-search": "^2.12.1",
     "lucide-react": "^0.469.0",
-    "@whiskeysockets/baileys": "^6.7.18",
+    "@whiskeysockets/baileys": "^6.7.22",
     "pino": "^9.5.0"
   },
   "devDependencies": {
