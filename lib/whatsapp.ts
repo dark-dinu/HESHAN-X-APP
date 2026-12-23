@@ -8,8 +8,19 @@ G.__wa = G.__wa || { sock: null, linked: false, number: '', busy: false }
 const S = G.__wa
 
 const col = () => mongoose.connection.db!.collection('wa_auth')
-const admins = () => (process.env.WA_ADMINS || '').split(',').map((v) => v.replace(/\D/g, '')).filter(Boolean)
+const admins = () =>
+  (process.env.WA_ADMINS || '')
+    .split(',')
+    .map((v) => v.replace(/\D/g, ''))
+    .filter(Boolean)
 const log = (...a: any[]) => console.log('[WA]', ...a)
+
+function cleanPhone(raw: string): string {
+  let n = String(raw || '').replace(/\D/g, '')
+  if (n.startsWith('0')) n = '94' + n.slice(1)
+  if (!n.startsWith('94') && n.length === 9) n = '94' + n
+  return n
+}
 
 async function lib() {
   const B: any = await import('@whiskeysockets/baileys')
@@ -18,8 +29,16 @@ async function lib() {
 }
 
 async function mongoAuth(B: any) {
-  const read = async (id: string) => { const d = await col().findOne({ _id: id } as any); return d ? JSON.parse(d.v, B.BufferJSON.reviver) : null }
-  const write = (id: string, v: any) => col().updateOne({ _id: id } as any, { $set: { v: JSON.stringify(v, B.BufferJSON.replacer) } }, { upsert: true })
+  const read = async (id: string) => {
+    const d = await col().findOne({ _id: id } as any)
+    return d ? JSON.parse(d.v, B.BufferJSON.reviver) : null
+  }
+  const write = (id: string, v: any) =>
+    col().updateOne(
+      { _id: id } as any,
+      { $set: { v: JSON.stringify(v, B.BufferJSON.replacer) } },
+      { upsert: true }
+    )
   const creds = (await read('creds')) || B.initAuthCreds()
   return {
     state: {
@@ -27,15 +46,27 @@ async function mongoAuth(B: any) {
       keys: {
         get: async (type: string, ids: string[]) => {
           const out: any = {}
-          await Promise.all(ids.map(async (id) => {
-            let v = await read(`${type}-${id}`)
-            if (type === 'app-state-sync-key' && v) v = B.proto.Message.AppStateSyncKeyData.fromObject(v)
-            out[id] = v
-          }))
+          await Promise.all(
+            ids.map(async (id) => {
+              let v = await read(`${type}-${id}`)
+              if (type === 'app-state-sync-key' && v) {
+                v = B.proto.Message.AppStateSyncKeyData.fromObject(v)
+              }
+              out[id] = v
+            })
+          )
           return out
         },
         set: async (data: any) => {
-          await Promise.all(Object.entries(data).flatMap(([t, m]: any) => Object.entries(m).map(([id, v]) => v ? write(`${t}-${id}`, v) : col().deleteOne({ _id: `${t}-${id}` } as any))))
+          await Promise.all(
+            Object.entries(data).flatMap(([t, m]: any) =>
+              Object.entries(m).map(([id, v]) =>
+                v
+                  ? write(`${t}-${id}`, v)
+                  : col().deleteOne({ _id: `${t}-${id}` } as any)
+              )
+            )
+          )
         },
       },
     },
@@ -58,23 +89,51 @@ async function run(text: string) {
   if (c === 'help' || c === 'menu') return HELP
   await connectDB()
   if (c === 'stats') {
-    const [t, p] = await Promise.all([User.countDocuments(), User.countDocuments({ plan: 'premium', $or: [{ premiumUntil: null }, { premiumUntil: { $gt: new Date() } }] })])
+    const [t, p] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({
+        plan: 'premium',
+        $or: [{ premiumUntil: null }, { premiumUntil: { $gt: new Date() } }],
+      }),
+    ])
     return `📊 Users: ${t}\n👑 Premium: ${p}`
   }
   const days = Number(args.find((a) => a === '7' || a === '30')) || 0
-  const raw = args.find((a) => a !== '7' && a !== '30' && a !== 'life')?.replace(/[<>(),]/g, '').toLowerCase()
+  const raw = args
+    .find((a) => a !== '7' && a !== '30' && a !== 'life')
+    ?.replace(/[<>(),]/g, '')
+    .toLowerCase()
   if (!raw) return '⚠️ Email missing.\n\n' + HELP
   const email = raw.includes('@') ? raw : `${raw}@gmail.com`
   if (c === 'info') {
     const u: any = await User.findOne({ email }).lean()
     if (!u) return `❌ ${email} not found`
-    return `👤 ${u.name}\n${email}\nPlan: ${u.plan}${u.plan === 'premium' ? ' · ' + (u.premiumUntil ? 'until ' + new Date(u.premiumUntil).toLocaleDateString('en-GB') : 'Lifetime') : ''}`
+    return `👤 ${u.name}\n${email}\nPlan: ${u.plan}${
+      u.plan === 'premium'
+        ? ' · ' +
+          (u.premiumUntil
+            ? 'until ' + new Date(u.premiumUntil).toLocaleDateString('en-GB')
+            : 'Lifetime')
+        : ''
+    }`
   }
   if (c === 'premium' || c === 'primium' || c === 'normal') {
     const premium = c !== 'normal'
-    const u: any = await User.findOneAndUpdate({ email }, { $set: { plan: premium ? 'premium' : 'normal', premiumUntil: premium && days ? new Date(Date.now() + days * 864e5) : null } }, { new: true }).lean()
+    const u: any = await User.findOneAndUpdate(
+      { email },
+      {
+        $set: {
+          plan: premium ? 'premium' : 'normal',
+          premiumUntil:
+            premium && days ? new Date(Date.now() + days * 864e5) : null,
+        },
+      },
+      { new: true }
+    ).lean()
     if (!u) return `❌ ${email} not found (user must sign up first)`
-    return premium ? `✅ ${email} → Premium (${days ? days + ' days' : 'Lifetime'})` : `✅ ${email} → Normal`
+    return premium
+      ? `✅ ${email} → Premium (${days ? days + ' days' : 'Lifetime'})`
+      : `✅ ${email} → Normal`
   }
   return '❓ Unknown command. Send .help'
 }
@@ -86,43 +145,70 @@ async function open() {
   const isLinked = () => !!state.creds?.me?.id
   const latest: any = await B.fetchLatestBaileysVersion().catch(() => null)
   const make = B.makeWASocket || B.default
+  const logger = pino({ level: 'silent' })
+
   const sock = make({
-    auth: state,
-    logger: pino({ level: 'silent' }),
+    auth: {
+      creds: state.creds,
+      keys: B.makeCacheableSignalKeyStore
+        ? B.makeCacheableSignalKeyStore(state.keys, logger)
+        : state.keys,
+    },
+    logger,
     printQRInTerminal: false,
     browser: B.Browsers.ubuntu('Chrome'),
+    markOnlineOnConnect: false,
+    syncFullHistory: false,
     ...(latest?.version ? { version: latest.version } : {}),
   })
   S.sock = sock
   S.linked = isLinked()
-  log('socket opened, linked =', S.linked)
+  log('socket opened, linked =', S.linked, 'version =', latest?.version)
 
   sock.ev.on('creds.update', saveCreds)
   sock.ev.on('connection.update', async ({ connection, lastDisconnect }: any) => {
     if (S.sock !== sock) return
     if (connection) log('connection:', connection)
-    if (connection === 'open') { S.linked = true; S.number = String(sock.user?.id || '').split(/[:@]/)[0] }
+    if (connection === 'open') {
+      S.linked = true
+      S.number = String(sock.user?.id || '').split(/[:@]/)[0]
+      log('linked successfully as', S.number)
+    }
     if (connection === 'close') {
       S.sock = null
       const code = lastDisconnect?.error?.output?.statusCode
       log('closed, code =', code)
       if (code === B.DisconnectReason.loggedOut) {
-        S.linked = false; S.number = ''
+        S.linked = false
+        S.number = ''
         await col().deleteMany({})
       } else if (isLinked() || code === B.DisconnectReason.restartRequired) {
-        setTimeout(() => startBot().catch((e) => log('restart failed', e?.message)), 2000)
+        setTimeout(
+          () => startBot().catch((e) => log('restart failed', e?.message)),
+          2000
+        )
       }
     }
   })
   sock.ev.on('messages.upsert', async ({ messages }: any) => {
     for (const m of messages) {
-      const text = m.message?.conversation || m.message?.extendedTextMessage?.text || ''
+      const text =
+        m.message?.conversation || m.message?.extendedTextMessage?.text || ''
       if (!text.startsWith('.') || !m.key.remoteJid) continue
       const from = String(m.key.participant || m.key.remoteJid).split('@')[0]
       if (!m.key.fromMe && !admins().includes(from)) continue
       log('command:', text.split(/\s+/)[0])
-      try { await sock.sendMessage(m.key.remoteJid, { text: await run(text) }, { quoted: m }) }
-      catch (e: any) { await sock.sendMessage(m.key.remoteJid, { text: '⚠️ ' + (e?.message || 'Error') }) }
+      try {
+        await sock.sendMessage(
+          m.key.remoteJid,
+          { text: await run(text) },
+          { quoted: m }
+        )
+      } catch (e: any) {
+        await sock.sendMessage(m.key.remoteJid, {
+          text: '⚠️ ' + (e?.message || 'Error'),
+        })
+      }
     }
   })
   return sock
@@ -135,21 +221,38 @@ export async function startBot() {
   try {
     await connectDB()
     const creds = await col().findOne({ _id: 'creds' } as any)
-    if (!creds || !JSON.parse(creds.v).me?.id) { log('not linked yet. Open /pair.html'); return }
+    if (!creds || !JSON.parse(creds.v).me?.id) {
+      log('not linked yet. Open /pair.html')
+      return
+    }
     await open()
-  } finally { S.busy = false }
+  } finally {
+    S.busy = false
+  }
 }
 
-export const status = () => ({ linked: S.linked, number: S.number, running: !!S.sock })
+export const status = () => ({
+  linked: S.linked,
+  number: S.number,
+  running: !!S.sock,
+})
 
 export async function pairCode(number: string) {
   if (S.linked) throw new Error('Already linked')
   if (S.busy) throw new Error('Busy, wait 10 seconds and try again')
+  const phone = cleanPhone(number)
+  if (phone.length < 10) {
+    throw new Error('Invalid phone number. Example: 94719845166')
+  }
   S.busy = true
   try {
     const old = S.sock
     S.sock = null
-    if (old) { try { old.end(undefined) } catch {} }
+    if (old) {
+      try {
+        old.end(undefined)
+      } catch {}
+    }
     await connectDB()
     await col().deleteMany({}) // brand new session, no stale keys
     const sock = await open()
@@ -159,15 +262,26 @@ export async function pairCode(number: string) {
         if (asked) return
         asked = true
         try {
-          const code = await sock.requestPairingCode(number.replace(/\D/g, ''))
-          log('pairing code issued')
+          await new Promise((r) => setTimeout(r, 1500))
+          const code = await sock.requestPairingCode(phone)
+          log('pairing code issued for', phone)
           clearTimeout(timer)
           resolve(code)
-        } catch (e: any) { clearTimeout(timer); reject(new Error(e?.message || 'Pairing failed')) }
+        } catch (e: any) {
+          clearTimeout(timer)
+          reject(new Error(e?.message || 'Pairing failed'))
+        }
       }
-      const timer = setTimeout(() => reject(new Error('WhatsApp did not respond. Try again.')), 25000)
-      sock.ev.on('connection.update', (u: any) => { if (u.qr) ask() })
-      setTimeout(ask, 7000) // fallback if no qr event arrives
+      const timer = setTimeout(
+        () => reject(new Error('WhatsApp did not respond. Try again.')),
+        25000
+      )
+      sock.ev.on('connection.update', (u: any) => {
+        if (u.qr) ask()
+      })
+      setTimeout(ask, 5000) // fallback if no qr event arrives
     })
-  } finally { S.busy = false }
+  } finally {
+    S.busy = false
+  }
 }
