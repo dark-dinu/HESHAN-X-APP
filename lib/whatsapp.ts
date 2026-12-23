@@ -91,18 +91,20 @@ export async function startBot() {
     })
     S.sock = sock
     S.linked = !!state.creds.registered
+    console.log('[WA] socket started, linked =', S.linked)
     sock.ev.on('creds.update', saveCreds)
     sock.ev.on('connection.update', async ({ connection, lastDisconnect }: any) => {
       if (S.sock !== sock) return // ignore events from replaced sockets
+      if (connection) console.log('[WA] connection:', connection)
       if (connection === 'open') { S.linked = true; S.number = String(sock.user?.id || '').split(/[:@]/)[0] }
       if (connection === 'close') {
         S.sock = null; S.starting = false
         const code = lastDisconnect?.error?.output?.statusCode
-        console.log('[WA] closed', code)
+        console.log('[WA] closed, code =', code)
         if (code === B.DisconnectReason.loggedOut) {
           S.linked = false; S.number = ''
           await col().deleteMany({})
-        } else setTimeout(() => startBot().catch(() => {}), 3000)
+        } else setTimeout(() => startBot().catch((e) => console.log('[WA] restart failed', e?.message)), 3000)
       }
     })
     sock.ev.on('messages.upsert', async ({ messages }: any) => {
@@ -111,6 +113,7 @@ export async function startBot() {
         if (!text.startsWith('.') || !m.key.remoteJid) continue
         const from = String(m.key.participant || m.key.remoteJid).split('@')[0]
         if (!m.key.fromMe && !admins().includes(from)) continue
+        console.log('[WA] command:', text.split(/\s+/)[0])
         try { await sock.sendMessage(m.key.remoteJid, { text: await run(text) }, { quoted: m }) }
         catch (e: any) { await sock.sendMessage(m.key.remoteJid, { text: '⚠️ ' + (e?.message || 'Error') }) }
       }
@@ -122,10 +125,14 @@ export const status = () => ({ linked: S.linked, number: S.number, running: !!S.
 
 export async function pairCode(number: string) {
   if (S.linked) throw new Error('Already linked')
-  // fresh socket every time: an old idle one makes WhatsApp reject the code
-  if (S.sock) { try { S.sock.end(undefined) } catch {} ; S.sock = null }
+  // fresh socket every time; detach the old one first so its close event can't restart a second bot
+  const old = S.sock
+  S.sock = null
+  if (old) { try { old.end(undefined) } catch {} }
   await startBot()
   await new Promise((r) => setTimeout(r, 3000))
   if (!S.sock) throw new Error('Socket not ready, try again')
-  return S.sock.requestPairingCode(number.replace(/\D/g, ''))
+  const code = await S.sock.requestPairingCode(number.replace(/\D/g, ''))
+  console.log('[WA] pairing code issued')
+  return code
 }
