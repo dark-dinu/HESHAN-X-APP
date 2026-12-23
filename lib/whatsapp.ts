@@ -4,11 +4,18 @@ import { connectDB } from '@/lib/mongodb'
 import { User } from '@/lib/auth'
 
 const G = globalThis as any
-G.__wa = G.__wa || { sock: null, linked: false, number: '', starting: false }
+G.__wa = G.__wa || { sock: null, linked: false, number: '', busy: false }
 const S = G.__wa
 
 const col = () => mongoose.connection.db!.collection('wa_auth')
 const admins = () => (process.env.WA_ADMINS || '').split(',').map((v) => v.replace(/\D/g, '')).filter(Boolean)
+const log = (...a: any[]) => console.log('[WA]', ...a)
+
+async function lib() {
+  const B: any = await import('@whiskeysockets/baileys')
+  const pino = (await import('pino')).default
+  return { B, pino }
+}
 
 async function mongoAuth(B: any) {
   const read = async (id: string) => { const d = await col().findOne({ _id: id } as any); return d ? JSON.parse(d.v, B.BufferJSON.reviver) : null }
@@ -72,67 +79,95 @@ async function run(text: string) {
   return '❓ Unknown command. Send .help'
 }
 
+// Opens one socket. Reconnects only once the account is really linked.
+async function open() {
+  const { B, pino } = await lib()
+  const { state, saveCreds } = await mongoAuth(B)
+  const isLinked = () => !!state.creds?.me?.id
+  const latest: any = await B.fetchLatestBaileysVersion().catch(() => null)
+  const make = B.makeWASocket || B.default
+  const sock = make({
+    auth: state,
+    logger: pino({ level: 'silent' }),
+    printQRInTerminal: false,
+    browser: B.Browsers.ubuntu('Chrome'),
+    ...(latest?.version ? { version: latest.version } : {}),
+  })
+  S.sock = sock
+  S.linked = isLinked()
+  log('socket opened, linked =', S.linked)
+
+  sock.ev.on('creds.update', saveCreds)
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect }: any) => {
+    if (S.sock !== sock) return
+    if (connection) log('connection:', connection)
+    if (connection === 'open') { S.linked = true; S.number = String(sock.user?.id || '').split(/[:@]/)[0] }
+    if (connection === 'close') {
+      S.sock = null
+      const code = lastDisconnect?.error?.output?.statusCode
+      log('closed, code =', code)
+      if (code === B.DisconnectReason.loggedOut) {
+        S.linked = false; S.number = ''
+        await col().deleteMany({})
+      } else if (isLinked() || code === B.DisconnectReason.restartRequired) {
+        setTimeout(() => startBot().catch((e) => log('restart failed', e?.message)), 2000)
+      }
+    }
+  })
+  sock.ev.on('messages.upsert', async ({ messages }: any) => {
+    for (const m of messages) {
+      const text = m.message?.conversation || m.message?.extendedTextMessage?.text || ''
+      if (!text.startsWith('.') || !m.key.remoteJid) continue
+      const from = String(m.key.participant || m.key.remoteJid).split('@')[0]
+      if (!m.key.fromMe && !admins().includes(from)) continue
+      log('command:', text.split(/\s+/)[0])
+      try { await sock.sendMessage(m.key.remoteJid, { text: await run(text) }, { quoted: m }) }
+      catch (e: any) { await sock.sendMessage(m.key.remoteJid, { text: '⚠️ ' + (e?.message || 'Error') }) }
+    }
+  })
+  return sock
+}
+
+// Called on server boot / reconnect: only starts if the account is already linked.
 export async function startBot() {
-  if (S.sock || S.starting) return
-  S.starting = true
+  if (S.sock || S.busy) return
+  S.busy = true
   try {
     await connectDB()
-    const B: any = await import('@whiskeysockets/baileys')
-    const pino = (await import('pino')).default
-    const { state, saveCreds } = await mongoAuth(B)
-    const make = B.makeWASocket || B.default
-    const latest: any = await B.fetchLatestBaileysVersion().catch(() => null)
-    const sock = make({
-      auth: state,
-      logger: pino({ level: 'silent' }),
-      printQRInTerminal: false,
-      browser: B.Browsers.ubuntu('Chrome'),
-      ...(latest?.version ? { version: latest.version } : {}),
-    })
-    S.sock = sock
-    S.linked = !!state.creds.registered
-    console.log('[WA] socket started, linked =', S.linked)
-    sock.ev.on('creds.update', saveCreds)
-    sock.ev.on('connection.update', async ({ connection, lastDisconnect }: any) => {
-      if (S.sock !== sock) return // ignore events from replaced sockets
-      if (connection) console.log('[WA] connection:', connection)
-      if (connection === 'open') { S.linked = true; S.number = String(sock.user?.id || '').split(/[:@]/)[0] }
-      if (connection === 'close') {
-        S.sock = null; S.starting = false
-        const code = lastDisconnect?.error?.output?.statusCode
-        console.log('[WA] closed, code =', code)
-        if (code === B.DisconnectReason.loggedOut) {
-          S.linked = false; S.number = ''
-          await col().deleteMany({})
-        } else setTimeout(() => startBot().catch((e) => console.log('[WA] restart failed', e?.message)), 3000)
-      }
-    })
-    sock.ev.on('messages.upsert', async ({ messages }: any) => {
-      for (const m of messages) {
-        const text = m.message?.conversation || m.message?.extendedTextMessage?.text || ''
-        if (!text.startsWith('.') || !m.key.remoteJid) continue
-        const from = String(m.key.participant || m.key.remoteJid).split('@')[0]
-        if (!m.key.fromMe && !admins().includes(from)) continue
-        console.log('[WA] command:', text.split(/\s+/)[0])
-        try { await sock.sendMessage(m.key.remoteJid, { text: await run(text) }, { quoted: m }) }
-        catch (e: any) { await sock.sendMessage(m.key.remoteJid, { text: '⚠️ ' + (e?.message || 'Error') }) }
-      }
-    })
-  } finally { S.starting = false }
+    const creds = await col().findOne({ _id: 'creds' } as any)
+    if (!creds || !JSON.parse(creds.v).me?.id) { log('not linked yet. Open /pair.html'); return }
+    await open()
+  } finally { S.busy = false }
 }
 
 export const status = () => ({ linked: S.linked, number: S.number, running: !!S.sock })
 
 export async function pairCode(number: string) {
   if (S.linked) throw new Error('Already linked')
-  // fresh socket every time; detach the old one first so its close event can't restart a second bot
-  const old = S.sock
-  S.sock = null
-  if (old) { try { old.end(undefined) } catch {} }
-  await startBot()
-  await new Promise((r) => setTimeout(r, 3000))
-  if (!S.sock) throw new Error('Socket not ready, try again')
-  const code = await S.sock.requestPairingCode(number.replace(/\D/g, ''))
-  console.log('[WA] pairing code issued')
-  return code
+  if (S.busy) throw new Error('Busy, wait 10 seconds and try again')
+  S.busy = true
+  try {
+    const old = S.sock
+    S.sock = null
+    if (old) { try { old.end(undefined) } catch {} }
+    await connectDB()
+    await col().deleteMany({}) // brand new session, no stale keys
+    const sock = await open()
+    return await new Promise<string>((resolve, reject) => {
+      let asked = false
+      const ask = async () => {
+        if (asked) return
+        asked = true
+        try {
+          const code = await sock.requestPairingCode(number.replace(/\D/g, ''))
+          log('pairing code issued')
+          clearTimeout(timer)
+          resolve(code)
+        } catch (e: any) { clearTimeout(timer); reject(new Error(e?.message || 'Pairing failed')) }
+      }
+      const timer = setTimeout(() => reject(new Error('WhatsApp did not respond. Try again.')), 25000)
+      sock.ev.on('connection.update', (u: any) => { if (u.qr) ask() })
+      setTimeout(ask, 7000) // fallback if no qr event arrives
+    })
+  } finally { S.busy = false }
 }
