@@ -1,14 +1,150 @@
-<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WhatsApp Pair</title>
-<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 30% 10%,#0f3d2e,#050b0a 60%);font-family:system-ui,sans-serif;color:#e8fff3}
-.c{width:min(92vw,400px);padding:28px;border-radius:22px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(14px);text-align:center;animation:in .5s ease}
-@keyframes in{from{opacity:0;transform:translateY(20px)}}
-input,button{width:100%;height:48px;border-radius:12px;border:0;margin-top:12px;font-size:16px;padding:0 14px}
-input{background:#0d1f1a;color:#fff;text-align:center}button{background:#25d366;color:#04210f;font-weight:800;cursor:pointer}
-#code{font-size:34px;letter-spacing:6px;font-weight:800;color:#25d366;margin-top:16px}#s{font-size:13px;opacity:.8;margin-top:10px}</style></head><body><div class="c">
-<h2>WhatsApp Admin Bot</h2><div id="s">Checking…</div>
-<input id="n" inputmode="numeric" placeholder="94771234567 (country code, no +)"><button id="b">Get pairing code</button><div id="code"></div>
-<p style="font-size:12px;opacity:.7">WhatsApp → Linked devices → Link with phone number → enter the code. Log in as owner on this site first.</p></div>
-<script>const $=i=>document.getElementById(i);
-async function st(){try{const r=await fetch('/api/wa/pair');const d=await r.json();$('s').textContent=r.status===403?'🔒 Log in as owner first':d.linked?'✅ Linked: '+(d.number||''):'⚪ Not linked'}catch{$('s').textContent='Error'}}
-$('b').onclick=async()=>{$('code').textContent='…';const r=await fetch('/api/wa/pair',{method:'POST',body:JSON.stringify({number:$('n').value})});const d=await r.json();$('code').textContent=d.code||('⚠️ '+d.error)};
-st();setInterval(st,4000)</script></body></html>
+<!doctype html>
+<html lang="si">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>WhatsApp Admin Bot Pair</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;
+      background:radial-gradient(circle at 30% 10%,#0f3d2e,#050b0a 60%);
+      font-family:system-ui,sans-serif;color:#e8fff3}
+    .c{width:min(94vw,410px);padding:24px;border-radius:22px;
+      background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
+      backdrop-filter:blur(14px);text-align:center}
+    h2{margin:0 0 6px;font-size:20px}
+    #s{font-size:13px;opacity:.85;margin-bottom:14px}
+    .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+    .tabs button{height:40px;margin:0;background:rgba(255,255,255,.08);color:#c8f5dc;font-size:13.5px}
+    .tabs button.on{background:#25d366;color:#04210f}
+    input,button{width:100%;height:46px;border-radius:12px;border:0;margin-top:10px;font-size:15px;padding:0 14px}
+    input{background:#0d1f1a;color:#fff;text-align:center;outline:1px solid rgba(255,255,255,.1)}
+    button{background:#25d366;color:#04210f;font-weight:800;cursor:pointer}
+    button:disabled{opacity:.55;cursor:not-allowed}
+    #code{font-size:30px;letter-spacing:5px;font-weight:900;color:#25d366;margin-top:14px;word-break:break-word}
+    #qrBox{margin-top:14px;display:flex;flex-direction:column;align-items:center;gap:8px}
+    #qrBox img{width:220px;height:220px;border-radius:14px;background:#fff;padding:8px}
+    .hint{font-size:12px;opacity:.72;margin-top:14px;line-height:1.45}
+    .err{color:#ff8a8a;font-size:13px;margin-top:10px}
+    .hide{display:none}
+  </style>
+</head>
+<body>
+  <div class="c">
+    <h2>WhatsApp Admin Bot</h2>
+    <div id="s">Checking…</div>
+
+    <div class="tabs">
+      <button id="tQr" class="on" type="button">QR Code</button>
+      <button id="tCode" type="button">Pairing Code</button>
+    </div>
+
+    <div id="pQr">
+      <button id="bq" type="button">Generate QR Code</button>
+      <div id="qrBox"></div>
+    </div>
+
+    <div id="pCode" class="hide">
+      <input id="n" inputmode="numeric" placeholder="94719845166 (no +)">
+      <button id="b" type="button">Get pairing code</button>
+      <div id="code"></div>
+    </div>
+
+    <div id="err" class="err"></div>
+    <p class="hint">
+      WhatsApp → Linked devices → Link a device (QR) හෝ Link with phone number (Code).<br>
+      Log in as owner on this site first.
+    </p>
+  </div>
+
+  <script>
+    const $ = (i) => document.getElementById(i)
+    let mode = 'qr'
+
+    $('tQr').onclick = () => {
+      mode = 'qr'
+      $('tQr').classList.add('on'); $('tCode').classList.remove('on')
+      $('pQr').classList.remove('hide'); $('pCode').classList.add('hide')
+      $('err').textContent = ''
+    }
+    $('tCode').onclick = () => {
+      mode = 'code'
+      $('tCode').classList.add('on'); $('tQr').classList.remove('on')
+      $('pCode').classList.remove('hide'); $('pQr').classList.add('hide')
+      $('err').textContent = ''
+    }
+
+    function showQr(qr) {
+      if (!qr) return
+      const src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=' + encodeURIComponent(qr)
+      $('qrBox').innerHTML = `<img src="${src}" alt="WhatsApp QR"><small style="opacity:.8">Scan with WhatsApp → Linked devices</small>`
+    }
+
+    async function st() {
+      try {
+        const r = await fetch('/api/wa/pair', { cache: 'no-store' })
+        const d = await r.json().catch(() => ({}))
+        if (r.status === 403) { $('s').textContent = '🔒 Log in as owner first'; return }
+        $('s').textContent = d.linked ? '✅ Linked: ' + (d.number || '') : '⚪ Not linked'
+        if (d.linked) { $('qrBox').innerHTML = ''; $('code').textContent = '' }
+        else if (mode === 'qr' && d.qr) showQr(d.qr)
+      } catch {
+        $('s').textContent = 'Error checking status'
+      }
+    }
+
+    $('bq').onclick = async () => {
+      $('err').textContent = ''
+      $('qrBox').innerHTML = '<small>Generating QR…</small>'
+      $('bq').disabled = true
+      try {
+        const r = await fetch('/api/wa/pair', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'qr' }),
+        })
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok || !d.qr) {
+          $('qrBox').innerHTML = ''
+          $('err').textContent = '⚠️ ' + (d.error || 'Failed to generate QR')
+        } else {
+          showQr(d.qr)
+        }
+      } catch {
+        $('qrBox').innerHTML = ''
+        $('err').textContent = '⚠️ Network error'
+      } finally {
+        $('bq').disabled = false
+      }
+    }
+
+    $('b').onclick = async () => {
+      $('err').textContent = ''
+      $('code').textContent = '…'
+      $('b').disabled = true
+      try {
+        const r = await fetch('/api/wa/pair', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ number: $('n').value }),
+        })
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok || !d.code) {
+          $('code').textContent = ''
+          $('err').textContent = '⚠️ ' + (d.error || 'Failed to get pairing code')
+        } else {
+          $('code').textContent = d.code
+        }
+      } catch {
+        $('code').textContent = ''
+        $('err').textContent = '⚠️ Network error'
+      } finally {
+        $('b').disabled = false
+      }
+    }
+
+    st()
+    setInterval(st, 4000)
+  </script>
+</body>
+</html>
