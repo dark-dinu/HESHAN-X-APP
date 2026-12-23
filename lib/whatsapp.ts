@@ -81,15 +81,25 @@ export async function startBot() {
     const pino = (await import('pino')).default
     const { state, saveCreds } = await mongoAuth(B)
     const make = B.makeWASocket || B.default
-    const sock = make({ auth: state, logger: pino({ level: 'silent' }), printQRInTerminal: false, browser: ['HESHAN X', 'Chrome', '1.0'] })
+    const latest: any = await B.fetchLatestBaileysVersion().catch(() => null)
+    const sock = make({
+      auth: state,
+      logger: pino({ level: 'silent' }),
+      printQRInTerminal: false,
+      browser: B.Browsers.ubuntu('Chrome'),
+      ...(latest?.version ? { version: latest.version } : {}),
+    })
     S.sock = sock
     S.linked = !!state.creds.registered
     sock.ev.on('creds.update', saveCreds)
     sock.ev.on('connection.update', async ({ connection, lastDisconnect }: any) => {
+      if (S.sock !== sock) return // ignore events from replaced sockets
       if (connection === 'open') { S.linked = true; S.number = String(sock.user?.id || '').split(/[:@]/)[0] }
       if (connection === 'close') {
         S.sock = null; S.starting = false
-        if (lastDisconnect?.error?.output?.statusCode === B.DisconnectReason.loggedOut) {
+        const code = lastDisconnect?.error?.output?.statusCode
+        console.log('[WA] closed', code)
+        if (code === B.DisconnectReason.loggedOut) {
           S.linked = false; S.number = ''
           await col().deleteMany({})
         } else setTimeout(() => startBot().catch(() => {}), 3000)
@@ -111,8 +121,11 @@ export async function startBot() {
 export const status = () => ({ linked: S.linked, number: S.number, running: !!S.sock })
 
 export async function pairCode(number: string) {
-  if (!S.sock) await startBot()
   if (S.linked) throw new Error('Already linked')
-  await new Promise((r) => setTimeout(r, 2500))
+  // fresh socket every time: an old idle one makes WhatsApp reject the code
+  if (S.sock) { try { S.sock.end(undefined) } catch {} ; S.sock = null }
+  await startBot()
+  await new Promise((r) => setTimeout(r, 3000))
+  if (!S.sock) throw new Error('Socket not ready, try again')
   return S.sock.requestPairingCode(number.replace(/\D/g, ''))
 }
