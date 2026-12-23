@@ -9,6 +9,7 @@ import {
   verifySessionToken,
   isOwnerEmail,
 } from '@/lib/auth'
+import { notifyAdmin } from '@/lib/whatsapp'
 
 const MONGODB_URI = process.env.MONGODB_URI || ''
 
@@ -84,6 +85,11 @@ export async function POST(req: Request) {
         provider: 'credentials',
         plan: owner ? 'premium' : 'normal',
       })
+
+      notifyAdmin(
+        `🆕 *New User Registered!*\n👤 ${created.name}\n📧 ${created.email}\n⭐ Plan: ${owner ? 'Premium' : 'Normal'}`
+      ).catch(() => {})
+
       const sessionUser = {
         id: String(created._id),
         name: created.name,
