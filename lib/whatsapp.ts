@@ -4,7 +4,7 @@ import { connectDB } from '@/lib/mongodb'
 import { User } from '@/lib/auth'
 
 const G = globalThis as any
-G.__wa = G.__wa || { sock: null, linked: false, number: '', busy: false }
+G.__wa = G.__wa || { sock: null, linked: false, number: '', busy: false, qr: '' }
 const S = G.__wa
 
 const col = () => mongoose.connection.db!.collection('wa_auth')
@@ -138,7 +138,6 @@ async function run(text: string) {
   return '❓ Unknown command. Send .help'
 }
 
-// Opens one socket. Reconnects only once the account is really linked.
 async function open() {
   const { B, pino } = await lib()
   const { state, saveCreds } = await mongoAuth(B)
@@ -161,21 +160,24 @@ async function open() {
     syncFullHistory: false,
     ...(latest?.version ? { version: latest.version } : {}),
   })
+
   S.sock = sock
   S.linked = isLinked()
-  log('socket opened, linked =', S.linked, 'version =', latest?.version)
+  S.qr = ''
 
   sock.ev.on('creds.update', saveCreds)
-  sock.ev.on('connection.update', async ({ connection, lastDisconnect }: any) => {
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }: any) => {
     if (S.sock !== sock) return
-    if (connection) log('connection:', connection)
+    if (qr) S.qr = qr
     if (connection === 'open') {
       S.linked = true
+      S.qr = ''
       S.number = String(sock.user?.id || '').split(/[:@]/)[0]
       log('linked successfully as', S.number)
     }
     if (connection === 'close') {
       S.sock = null
+      S.qr = ''
       const code = lastDisconnect?.error?.output?.statusCode
       log('closed, code =', code)
       if (code === B.DisconnectReason.loggedOut) {
@@ -183,13 +185,11 @@ async function open() {
         S.number = ''
         await col().deleteMany({})
       } else if (isLinked() || code === B.DisconnectReason.restartRequired) {
-        setTimeout(
-          () => startBot().catch((e) => log('restart failed', e?.message)),
-          2000
-        )
+        setTimeout(() => startBot().catch((e) => log('restart failed', e?.message)), 2000)
       }
     }
   })
+
   sock.ev.on('messages.upsert', async ({ messages }: any) => {
     for (const m of messages) {
       const text =
@@ -197,24 +197,17 @@ async function open() {
       if (!text.startsWith('.') || !m.key.remoteJid) continue
       const from = String(m.key.participant || m.key.remoteJid).split('@')[0]
       if (!m.key.fromMe && !admins().includes(from)) continue
-      log('command:', text.split(/\s+/)[0])
       try {
-        await sock.sendMessage(
-          m.key.remoteJid,
-          { text: await run(text) },
-          { quoted: m }
-        )
+        await sock.sendMessage(m.key.remoteJid, { text: await run(text) }, { quoted: m })
       } catch (e: any) {
-        await sock.sendMessage(m.key.remoteJid, {
-          text: '⚠️ ' + (e?.message || 'Error'),
-        })
+        await sock.sendMessage(m.key.remoteJid, { text: '⚠️ ' + (e?.message || 'Error') })
       }
     }
   })
+
   return sock
 }
 
-// Called on server boot / reconnect: only starts if the account is already linked.
 export async function startBot() {
   if (S.sock || S.busy) return
   S.busy = true
@@ -222,7 +215,7 @@ export async function startBot() {
     await connectDB()
     const creds = await col().findOne({ _id: 'creds' } as any)
     if (!creds || !JSON.parse(creds.v).me?.id) {
-      log('not linked yet. Open /pair.html')
+      log('not linked yet.')
       return
     }
     await open()
@@ -235,26 +228,43 @@ export const status = () => ({
   linked: S.linked,
   number: S.number,
   running: !!S.sock,
+  qr: S.qr || '',
 })
+
+export async function startQR() {
+  if (S.linked) throw new Error('Already linked')
+  if (S.busy) throw new Error('Busy, wait 10 seconds')
+  S.busy = true
+  try {
+    const old = S.sock
+    S.sock = null
+    if (old) { try { old.end(undefined) } catch {} }
+    await connectDB()
+    await col().deleteMany({})
+    await open()
+    // Wait up to 12s for QR
+    for (let i = 0; i < 24; i++) {
+      if (S.qr) return S.qr
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    throw new Error('QR timeout. Try again.')
+  } finally {
+    S.busy = false
+  }
+}
 
 export async function pairCode(number: string) {
   if (S.linked) throw new Error('Already linked')
   if (S.busy) throw new Error('Busy, wait 10 seconds and try again')
   const phone = cleanPhone(number)
-  if (phone.length < 10) {
-    throw new Error('Invalid phone number. Example: 94719845166')
-  }
+  if (phone.length < 10) throw new Error('Invalid phone number. Example: 94719845166')
   S.busy = true
   try {
     const old = S.sock
     S.sock = null
-    if (old) {
-      try {
-        old.end(undefined)
-      } catch {}
-    }
+    if (old) { try { old.end(undefined) } catch {} }
     await connectDB()
-    await col().deleteMany({}) // brand new session, no stale keys
+    await col().deleteMany({})
     const sock = await open()
     return await new Promise<string>((resolve, reject) => {
       let asked = false
@@ -272,14 +282,9 @@ export async function pairCode(number: string) {
           reject(new Error(e?.message || 'Pairing failed'))
         }
       }
-      const timer = setTimeout(
-        () => reject(new Error('WhatsApp did not respond. Try again.')),
-        25000
-      )
-      sock.ev.on('connection.update', (u: any) => {
-        if (u.qr) ask()
-      })
-      setTimeout(ask, 5000) // fallback if no qr event arrives
+      const timer = setTimeout(() => reject(new Error('WhatsApp did not respond. Try again.')), 25000)
+      sock.ev.on('connection.update', (u: any) => { if (u.qr) ask() })
+      setTimeout(ask, 5000)
     })
   } finally {
     S.busy = false
