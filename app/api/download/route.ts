@@ -1,433 +1,535 @@
-import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import mongoose from 'mongoose'
-import { sealLink } from '@/lib/vault'
-import { pickMedia, pickTitle } from '@/lib/extract'
-import { PLATFORM_IDS } from '@/config/platforms'
-import { verifySessionToken, isOwnerEmail } from '@/lib/auth'
+'use client'
+import { FormEvent, ReactElement, ReactNode, memo, useEffect, useRef, useState } from 'react'
+import { PLATFORMS, detectPlatform, PlatformConfig } from '@/config/platforms'
+import CompactProgress from '@/components/CompactProgress'
+import ResultCard from '@/components/ResultCard'
+import LiveStats from '@/components/LiveStats'
+import ChannelPromo from '@/components/ChannelPromo'
+import FullScreenAdModal from '@/components/FullScreenAdModal'
+import LimitShareModal from '@/components/LimitShareModal'
+import VipGiftModal from '@/components/VipGiftModal'
+import TopUserBadge from '@/components/TopUserBadge'
+import { useDownloader } from '@/hooks/useDownloader'
+import { useI18n } from '@/components/I18nProvider'
+import {
+  PlanTier,
+  QuotaState,
+  getQuotaState,
+  getRemainingDownloads,
+  getTotalLimit,
+  recordDownloadUsage,
+} from '@/lib/quota'
 
-export const runtime = 'nodejs'
-export const maxDuration = 60
-export const dynamic = 'force-dynamic'
+/* ------------------------------------------------------------------ */
+/*  Icons (inline SVG – no emoji, no extra dependency)                 */
+/* ------------------------------------------------------------------ */
 
-const API_BASE = 'https://api.chamindu.site/api/v1'
-const API_KEY = 'chama_api_9c55e3c6d014abbdf65054f9046a920b'
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
-const DEV_EMAIL = 'damiyamalinda@gmail.com'
-const MONGODB_URI = process.env.MONGODB_URI || ''
+type IconProps = { size?: number; className?: string }
 
-async function recordTopUserDownload() {
-  try {
-    const cookieStore = await cookies()
-    const token = cookieStore.get('heshan_session')?.value
-    const sessionUser = verifySessionToken(token)
-    if (!sessionUser?.email) return
-
-    const email = sessionUser.email.trim().toLowerCase()
-    const name = String(sessionUser.name || '').trim()
-
-    // Developer / HESHAN OFC කොච්චර download කරත් count එක add වෙන්නේ නෑ
-    if (
-      email === DEV_EMAIL ||
-      isOwnerEmail(email) ||
-      /^heshan\s*ofc$/i.test(name)
-    ) {
-      return
-    }
-
-    if (mongoose.connection.readyState < 1) {
-      if (!MONGODB_URI) return
-      await mongoose.connect(MONGODB_URI)
-    }
-
-    await mongoose.connection.db!.collection('users').updateOne(
-      { email },
-      { $inc: { downloads: 1 } }
-    )
-  } catch {}
+function Svg({ size = 16, className, children }: IconProps & { children: ReactNode }) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  )
 }
 
-async function getJson(url: string, init?: RequestInit, timeoutMs = 11000) {
-  try {
-    const r = await fetch(url, {
-      cache: 'no-store',
-      ...init,
-      headers: {
-        'User-Agent': UA,
-        Accept: 'application/json',
-        ...(init?.headers || {}),
-      },
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-    const text = await r.text()
-    let json: any = null
-    try { json = JSON.parse(text) } catch {}
-    return { status: r.status, json, text }
-  } catch (e: any) {
-    return { status: 0, json: null, text: e?.message || 'fetch error' }
-  }
+const IconBolt = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+  </Svg>
+)
+const IconCrown = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m3 7 4.5 4L12 4l4.5 7L21 7l-2 11H5L3 7Z" />
+    <path d="M5 21h14" />
+  </Svg>
+)
+const IconFilm = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M7 4v16M17 4v16M3 9h4M17 9h4M3 15h4M17 15h4" />
+  </Svg>
+)
+const IconMusic = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 18V5l11-2v13" />
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="17" cy="16" r="3" />
+  </Svg>
+)
+const IconSparkles = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
+    <path d="M19 15v4M17 17h4M5 17v3M3.5 18.5h3" />
+  </Svg>
+)
+const IconLayers = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+    <path d="m3 13 9 5 9-5" />
+  </Svg>
+)
+const IconLock = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4" y="11" width="16" height="10" rx="2.5" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </Svg>
+)
+const IconGift = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="8" width="18" height="4" rx="1" />
+    <path d="M12 8v13M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8" />
+    <path d="M12 8S10.5 3 8 3a2.5 2.5 0 0 0 0 5h4Zm0 0s1.5-5 4-5a2.5 2.5 0 0 1 0 5h-4Z" />
+  </Svg>
+)
+const IconDownload = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16" />
+  </Svg>
+)
+const IconYoutube = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.5" y="5" width="19" height="14" rx="4" />
+    <path d="m10 9.5 5 2.5-5 2.5v-5Z" />
+  </Svg>
+)
+const IconTikTok = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5" />
+    <path d="M14 3c.4 2.6 2.2 4.4 5 4.6" />
+  </Svg>
+)
+const IconInstagram = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="3" width="18" height="18" rx="5" />
+    <circle cx="12" cy="12" r="4" />
+    <circle cx="17.2" cy="6.8" r=".6" fill="currentColor" />
+  </Svg>
+)
+const IconFacebook = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8Z" />
+  </Svg>
+)
+const IconX = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 4l16 16M20 4 4 20" />
+  </Svg>
+)
+const IconChat = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 20l1.4-4.2A8 8 0 1 1 8.3 18.7L4 20Z" />
+    <path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-.8.8c-.9-.4-1.7-1.2-2.1-2.1l.8-.8-1-2L9 9.5Z" />
+  </Svg>
+)
+
+const PLATFORM_ICONS: Record<string, (p: IconProps) => ReactElement> = {
+  youtube: IconYoutube,
+  tiktok: IconTikTok,
+  instagram: IconInstagram,
+  facebook: IconFacebook,
+  twitter: IconX,
+  x: IconX,
+  whatsapp: IconChat,
 }
 
-async function normalizeSpotifyUrl(rawUrl: string): Promise<string> {
-  let clean = rawUrl.trim().split('?')[0]
-  try {
-    if (/spotify\.link/i.test(clean)) {
-      const r = await fetch(clean, { redirect: 'follow', headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(6000) })
-      if (r.url) clean = r.url.split('?')[0]
-    }
-    if (/open\.spotify\.com\/(album|playlist)\//i.test(clean)) {
-      const res = await fetch(clean, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) })
-      const html = await res.text()
-      const trackMatch =
-        html.match(/https:\/\/open\.spotify\.com\/track\/[a-zA-Z0-9]+/i)?.[0] ||
-        html.match(/spotify:track:([a-zA-Z0-9]+)/i)?.[1]
-      if (trackMatch) {
-        clean = trackMatch.startsWith('http') ? trackMatch : `https://open.spotify.com/track/${trackMatch}`
-      }
-    }
-  } catch {}
-  return clean
+const PlatIcon = memo(function PlatIcon({ id }: { id: string }) {
+  const Cmp = PLATFORM_ICONS[id.toLowerCase()] || IconDownload
+  return <Cmp size={17} />
+})
+
+/* ------------------------------------------------------------------ */
+/*  Scoped styles (transform / opacity only → smooth, no layout jank)  */
+/* ------------------------------------------------------------------ */
+
+const CSS = `
+.x-ico{display:inline-block;vertical-align:-0.2em;flex:none}
+.plats button i{display:inline-flex;align-items:center;justify-content:center}
+.plats button,.fmt button,.x-press{-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .25s,border-color .25s,color .25s,box-shadow .25s,opacity .25s}
+.plats button:active,.fmt button:active,.x-press:active,.btn:active,.action-chip:active{transform:scale(.95)}
+.plats button.on i svg{animation:x-pop .45s cubic-bezier(.34,1.56,.64,1)}
+.hero-tag,h1,.sub,.plats,.box,.vip-gold-card,.x-quota{will-change:auto}
+h1 em{display:inline-block;animation:x-swap .5s cubic-bezier(.2,.8,.2,1) both}
+
+/* top user badge wrapper */
+.x-top-user{display:flex;justify-content:center;margin:0 auto 14px}
+
+/* quota bar */
+.x-quota{position:relative;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:680px;margin:0 auto 14px;padding:11px 14px 14px;border-radius:16px;font-size:12.5px;overflow:hidden;background:rgba(15,23,42,.78);border:1px solid rgba(255,255,255,.09);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);contain:layout paint}
+.x-quota.vip{background:linear-gradient(135deg,rgba(250,204,21,.16),rgba(15,23,42,.9));border-color:rgba(250,204,21,.42)}
+.x-quota-text{display:inline-flex;align-items:center;gap:7px;color:#cbd5e1;font-weight:600}
+.x-quota-text svg{color:#facc15}
+.x-num{display:inline-block;font-weight:800;animation:x-pop .4s cubic-bezier(.34,1.56,.64,1)}
+.x-num.ok{color:#4ade80}.x-num.no{color:#f87171}
+.x-bonus{color:#38bdf8;margin-left:6px}
+.x-meter{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.07)}
+.x-meter>span{position:absolute;inset:0;transform-origin:left center;background:linear-gradient(90deg,#22c55e,#4ade80);transition:transform .6s cubic-bezier(.2,.8,.2,1),background .3s}
+.x-meter.low>span{background:linear-gradient(90deg,#f97316,#f87171)}
+.x-vip-on{display:inline-flex;align-items:center;gap:8px;color:#fbbf24;font-weight:800}
+.x-vip-on svg{animation:x-float 2.6s ease-in-out infinite}
+.x-actions{display:flex;align-items:center;gap:6px}
+
+/* buttons */
+.x-btn{position:relative;display:inline-flex;align-items:center;gap:6px;border-radius:10px;font-size:11.5px;font-weight:700;cursor:pointer;overflow:hidden;line-height:1}
+.x-btn-green{border:1px solid rgba(34,197,94,.35);background:rgba(34,197,94,.14);color:#4ade80;padding:6px 10px}
+.x-btn-gold{border:1px solid rgba(250,204,21,.5);background:linear-gradient(135deg,#facc15,#f59e0b);color:#090d16;padding:6px 11px;font-weight:800;box-shadow:0 4px 12px rgba(250,204,21,.28)}
+.x-btn-gold::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);transform:translateX(-120%);animation:x-shine 3.6s ease-in-out 1.2s infinite}
+.x-btn-pill{background:rgba(250,204,21,.18);border:1px solid rgba(250,204,21,.45);color:#fde047;padding:5px 11px;border-radius:999px;font-weight:800}
+@media (hover:hover){
+ .x-btn-green:hover{background:rgba(34,197,94,.24);transform:translateY(-1px)}
+ .x-btn-gold:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(250,204,21,.38)}
+ .x-btn-pill:hover{background:rgba(250,204,21,.28);transform:translateY(-1px)}
+ .vip-feat-item:hover{transform:translateY(-3px)}
+ .vip-feat-item:hover .x-feat-ico{transform:scale(1.1) rotate(-4deg)}
 }
+.x-btn:focus-visible,.vip-feat-item:focus-visible,.plats button:focus-visible,.fmt button:focus-visible{outline:2px solid #fde047;outline-offset:2px}
 
-async function normalizeFacebookUrl(rawUrl: string): Promise<string> {
-  let clean = rawUrl.trim()
+/* vip showcase */
+.x-vip-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.x-vip-title{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:800;color:#facc15;letter-spacing:.04em}
+.vip-feat-item{text-align:left;transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .25s,background-color .25s;animation:x-rise .55s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--n,0)*70ms + 250ms)}
+.x-feat-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.x-feat-ico{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;color:#facc15;background:rgba(250,204,21,.12);border:1px solid rgba(250,204,21,.25);transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+.x-badge{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:800;padding:3px 8px;border-radius:999px;background:rgba(250,204,21,.18);color:#facc15}
+.x-feat-title{font-size:13px;font-weight:700;color:#fff;margin-bottom:2px}
+.x-feat-desc{font-size:11px;color:#94a3b8;line-height:1.4}
 
-  if (/facebook\.com\/share\/|fb\.watch/i.test(clean)) {
-    try {
-      const res = await fetch(clean, {
-        method: 'GET',
-        redirect: 'follow',
-        headers: {
-          'User-Agent': UA,
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'en-US,en;q=0.9',
-        },
-        signal: AbortSignal.timeout(7000),
-      })
-      if (res.url && !res.url.includes('/login') && !res.url.includes('/share/')) {
-        clean = res.url
+/* download button content */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+
+/* result entry */
+.box>*:last-child{animation:x-rise .45s cubic-bezier(.2,.8,.2,1) both}
+
+@keyframes x-pop{0%{transform:scale(.6);opacity:.4}60%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+@keyframes x-swap{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes x-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes x-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px) rotate(-4deg)}}
+@keyframes x-shine{0%,60%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+
+@media (prefers-reduced-motion:reduce){
+ .x-btn-gold::after,.x-vip-on svg,.plats button.on i svg,.x-num,h1 em,.vip-feat-item,.box>*:last-child{animation:none!important}
+ .x-meter>span,.x-press,.x-feat-ico{transition:none!important}
+}
+`
+
+export default function HomePage() {
+  const { t, openVipFor } = useI18n()
+  const [plat, setPlat] = useState<PlatformConfig>(PLATFORMS[0])
+  const [fmtIdx, setFmtIdx] = useState(0)
+  const [url, setUrl] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const dl = useDownloader()
+
+  const [tier, setTier] = useState<PlanTier>('guest')
+  const [userIdentifier, setUserIdentifier] = useState<string>('')
+  const [quota, setQuota] = useState<QuotaState>(() => getQuotaState())
+  const [showAd, setShowAd] = useState(false)
+  const [showLimitModal, setShowLimitModal] = useState(false)
+  const prevBusyRef = useRef(false)
+
+  useEffect(() => {
+    setQuota(getQuotaState())
+
+    const applyUser = (u: any) => {
+      if (!u) return false
+      const email = String(u.email || '').toLowerCase()
+      const name = String(u.name || '').toUpperCase()
+      const id = String(u._id || u.id || email || name)
+      if (id) setUserIdentifier(id)
+
+      if (
+        email === 'damiyamalinda@gmail.com' ||
+        u.isOwner ||
+        u.plan === 'premium' ||
+        u.role === 'owner' ||
+        name === 'HESHAN'
+      ) {
+        setTier('premium')
       } else {
-        const html = await res.text()
-        const match =
-          html.match(/<meta property="og:url" content="([^"]+)"/i)?.[1] ||
-          html.match(/<link rel="canonical" href="([^"]+)"/i)?.[1] ||
-          html.match(/https?:\/\/(?:www|web|m)\.facebook\.com\/(?:reel|watch|videos)\/[0-9]+/i)?.[0] ||
-          html.match(/https?:\\\/\\\/(?:www|web|m)\.facebook\.com\\\/(?:reel|watch|videos)\\\/[0-9]+/i)?.[0]
-        if (match) {
-          clean = match.replace(/\\\//g, '/').replace(/&amp;/g, '&')
-        }
+        setTier('normal')
+      }
+      return true
+    }
+
+    try {
+      for (const k of ['heshan_user', 'user', 'auth_user']) {
+        const raw = localStorage.getItem(k)
+        if (raw && applyUser(JSON.parse(raw))) break
       }
     } catch {}
-  }
 
-  clean = clean.split('?')[0].replace(/^https?:\/\/(www\.|m\.|mbasic\.)?facebook\.com/i, 'https://web.facebook.com')
-  return clean
-}
-
-function deepFindMediaUrl(obj: any, preferAudio = false, preferImage = false): string {
-  const urls: string[] = []
-  const scan = (val: any) => {
-    if (!val) return
-    if (typeof val === 'string') {
-      const clean = val.replace(/\\\//g, '/').trim()
-      if (/^https?:\/\//i.test(clean) || (preferImage && /^data:image\//i.test(clean))) {
-        urls.push(clean)
+    Promise.allSettled([
+      fetch('/api/auth/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
+      fetch('/api/auth', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
+    ]).then((results) => {
+      for (const res of results) {
+        if (res.status === 'fulfilled' && res.value) {
+          const u = res.value.user || res.value
+          if ((u?.email || u?.name) && applyUser(u)) return
+        }
       }
-      return
-    }
-    if (Array.isArray(val)) {
-      val.forEach(scan)
-      return
-    }
-    if (typeof val === 'object') {
-      for (const key of [
-        'profilePic', 'profile_pic', 'profilePicture', 'profile_picture', 'ppUrl', 'pp_url',
-        'dp', 'dp_url', 'dpUrl', 'picture', 'avatar', 'image', 'img', 'photo', 'pic',
-        'hd', 'hd_url', 'hdplay', 'video_hd', 'mp4', 'download_url', 'downloadUrl', 'dl_url',
-        'audio', 'music', 'play', 'sd', 'sd_url', 'url', 'link', 'media', 'result', 'data'
-      ]) {
-        if (val[key] !== undefined) scan(val[key])
-      }
-      for (const [k, v] of Object.entries(val)) {
-        if (!preferImage && ['thumbnail', 'thumb', 'cover', 'origin_cover', 'avatar', 'icon', 'pic', 'artwork', 'author'].includes(k.toLowerCase())) {
-          continue
-        }
-        scan(v)
-      }
-    }
-  }
-  scan(obj)
-
-  const filtered = urls.filter(
-    (u) =>
-      !u.includes('youtube.com/watch') &&
-      !u.includes('youtu.be/') &&
-      !u.includes('facebook.com/share') &&
-      !u.includes('facebook.com/reel') &&
-      !u.includes('instagram.com/p/') &&
-      !u.includes('instagram.com/reel/') &&
-      !u.includes('tiktok.com/@') &&
-      !u.includes('open.spotify.com/') &&
-      !u.includes('pinterest.com/pin') &&
-      !u.includes('x.com/') &&
-      !u.includes('twitter.com/') &&
-      !u.includes('chamindu.site') &&
-      !u.includes('github.com')
-  )
-
-  if (preferImage) {
-    return (
-      filtered.find(
-        (u) =>
-          u.startsWith('data:image/') ||
-          u.includes('whatsapp.net') ||
-          u.includes('scontent') ||
-          u.includes('pinimg.com') ||
-          /\.(jpg|jpeg|png|webp)/i.test(u)
-      ) ||
-      filtered[0] ||
-      ''
-    )
-  }
-  if (preferAudio) {
-    return filtered.find((u) => /\.(mp3|m4a|aac|ogg|opus)/i.test(u) || u.includes('mime=audio')) || filtered[0] || ''
-  }
-  return (
-    filtered.find((u) => /\.(mp4|webm|mov)/i.test(u) || u.includes('fbcdn.net') || u.includes('googlevideo.com') || u.includes('cdninstagram.com') || u.includes('twimg.com')) ||
-    filtered[0] ||
-    ''
-  )
-}
-
-function pickThumb(obj: any): string {
-  if (!obj || typeof obj !== 'object') return ''
-  for (const k of ['profilePic', 'profile_pic', 'ppUrl', 'dp', 'cover', 'origin_cover', 'thumbnail', 'thumb', 'image', 'pic', 'artwork', 'hd_image']) {
-    if (typeof obj[k] === 'string' && obj[k].startsWith('http')) return obj[k]
-  }
-  for (const v of Object.values(obj)) {
-    const found = pickThumb(v)
-    if (found) return found
-  }
-  return ''
-}
-
-function cleanTitle(raw: string, fallback: string) {
-  return (raw || fallback).replace(/[\\/:*?"<>|\n\r]/g, ' ').trim().slice(0, 55) || fallback
-}
-
-// Race all endpoints in parallel so the fastest working server wins immediately
-async function raceEndpoints(
-  endpoints: string[],
-  opts: { isAudio: boolean; image: boolean; defExt: string }
-): Promise<{ mediaUrl: string; mediaExt: string; lastJson: any; lastDebug: string }> {
-  let lastDebug = ''
-
-  if (endpoints.length === 0) {
-    return { mediaUrl: '', mediaExt: opts.defExt, lastJson: null, lastDebug: 'no endpoints' }
-  }
-
-  try {
-    const winner = await Promise.any(
-      endpoints.map(async (target) => {
-        const r = await getJson(target, undefined, 11000)
-        lastDebug = `HTTP ${r.status}: ${(r.text || '').slice(0, 120)}`
-        if (!r.json) throw new Error('no json')
-
-        const picked = pickMedia(r.json, { audio: opts.isAudio, image: opts.image })
-        if (picked?.url) {
-          return {
-            mediaUrl: picked.url,
-            mediaExt: picked.ext || opts.defExt,
-            lastJson: r.json,
-            lastDebug,
-          }
-        }
-
-        const deepUrl = deepFindMediaUrl(r.json, opts.isAudio, opts.image)
-        if (deepUrl) {
-          return {
-            mediaUrl: deepUrl,
-            mediaExt: opts.defExt,
-            lastJson: r.json,
-            lastDebug,
-          }
-        }
-
-        throw new Error('no media url in response')
-      })
-    )
-    return winner
-  } catch {
-    return { mediaUrl: '', mediaExt: opts.defExt, lastJson: null, lastDebug }
-  }
-}
-
-export async function POST(req: Request) {
-  try {
-    const body = await req.json().catch(() => ({}))
-    const platform = String(body.platform || '')
-    const format = String(body.format || '')
-    const rawInput = String(body.url || '').trim()
-    let input = rawInput
-
-    if (!input) return NextResponse.json({ error: 'Please enter a valid link or number' }, { status: 400 })
-    if (!PLATFORM_IDS.includes(platform)) return NextResponse.json({ error: 'Unsupported platform' }, { status: 400 })
-
-    if (platform === 'facebook') {
-      input = await normalizeFacebookUrl(input)
-    } else if (platform === 'spotify') {
-      input = await normalizeSpotifyUrl(input)
-    }
-
-    const enc = encodeURIComponent(input)
-    const rawEnc = encodeURIComponent(rawInput)
-    const k = `&api_key=${API_KEY}`
-    const audio = format === 'mp3' || format === '320kbps'
-    const isAudio = platform === 'spotify' || audio
-    let image = false
-    let defExt = isAudio ? 'mp3' : 'mp4'
-    let waNumber = ''
-
-    const endpoints: string[] = []
-
-    switch (platform) {
-      case 'youtube':
-        if (audio) {
-          endpoints.push(
-            `${API_BASE}/youtube/mp3?url=${enc}&quality=320kbps${k}`,
-            `${API_BASE}/youtube/ytmp3?url=${enc}${k}`
-          )
-        } else {
-          const q = (format || '1080p').replace('p', '')
-          if (input.includes('/shorts/')) {
-            endpoints.push(`${API_BASE}/media/ytshorts/download?url=${enc}&quality=1080${k}`)
-          }
-          endpoints.push(
-            `${API_BASE}/youtube/mp4?url=${enc}&quality=${format || '1080p'}${k}`,
-            `${API_BASE}/youtube/savetube/mp4?url=${enc}&quality=${q}${k}`
-          )
-        }
-        break
-      case 'tiktok':
-        endpoints.push(`${API_BASE}/tiktok?url=${enc}${k}`)
-        break
-      case 'instagram':
-        endpoints.push(`${API_BASE}/media/instagram?url=${enc}${k}`)
-        break
-      case 'facebook':
-        endpoints.push(
-          `${API_BASE}/facebook?url=${enc}${k}`,
-          `${API_BASE}/facebook/c2?url=${enc}${k}`
-        )
-        if (rawEnc !== enc) {
-          endpoints.push(
-            `${API_BASE}/facebook?url=${rawEnc}${k}`,
-            `${API_BASE}/facebook/c2?url=${rawEnc}${k}`
-          )
-        }
-        break
-      case 'spotify':
-        defExt = 'mp3'
-        endpoints.push(
-          `${API_BASE}/spotify/download?q=${enc}&quality=320kbps${k}`,
-          `${API_BASE}/spotify/download?url=${enc}&quality=320kbps${k}`
-        )
-        break
-      case 'pinterest':
-        endpoints.push(`${API_BASE}/media/pinterest/infodl?q=${enc}${k}`)
-        break
-      case 'x':
-        endpoints.push(`${API_BASE}/media/twitter?url=${enc}${k}`)
-        break
-      case 'whatsapp': {
-        let num = input.replace(/\D/g, '')
-        if (num.startsWith('0') && num.length === 10) num = '94' + num.slice(1)
-        if (num.length === 9 && num.startsWith('7')) num = '94' + num
-        waNumber = num
-        image = true
-        defExt = 'jpg'
-        endpoints.push(
-          `${API_BASE}/media/whatsapp_dp/infodl?q=${num}${k}`,
-          `${API_BASE}/media/whatsapp_dp/infodl?number=${num}${k}`,
-          `${API_BASE}/stalk/whatsapp?number=${num}${k}`,
-          `https://api.giftedtech.web.id/api/tools/wadp?apikey=gifted&number=${num}`,
-          `https://api.siputzx.my.id/api/stalk/whatsapp?number=${num}`,
-          `https://bk9.fun/tools/wadp?q=${num}`
-        )
-        break
-      }
-    }
-
-    // Race all primary endpoints simultaneously for maximum speed
-    let { mediaUrl, mediaExt, lastJson, lastDebug } = await raceEndpoints(endpoints, {
-      isAudio,
-      image,
-      defExt,
     })
+  }, [])
 
-    // Facebook Backup API
-    if (!mediaUrl && platform === 'facebook') {
-      const fbBackup = await getJson('https://fdown.isuru.eu.org/download', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: input, quality: 'best' }),
-      }, 9000)
-      if (fbBackup.json) {
-        const bUrl = deepFindMediaUrl(fbBackup.json, false, false)
-        if (bUrl) {
-          mediaUrl = bUrl
-          lastJson = fbBackup.json
+  useEffect(() => {
+    if (prevBusyRef.current && !dl.busy && dl.result && !dl.error) {
+      const finishedUrl = url.trim()
+      const timer = setTimeout(() => {
+        const { nextState, shouldShowAd } = recordDownloadUsage(tier, finishedUrl)
+        setQuota(nextState)
+        if (shouldShowAd) {
+          setShowAd(true)
         }
-      }
-    }
+      }, 1200)
 
-    // TikTok Backup API
-    if (!mediaUrl && platform === 'tiktok') {
-      try {
-        const tr = await fetch(`https://www.tikwm.com/api/?url=${enc}&hd=1`, { signal: AbortSignal.timeout(8000) })
-        const tj = await tr.json()
-        const link = isAudio ? tj?.data?.music : (tj?.data?.hdplay || tj?.data?.play)
-        if (link) {
-          const fullUrl = link.startsWith('http') ? link : `https://www.tikwm.com${link}`
-          const rawCover = tj?.data?.cover || tj?.data?.origin_cover || ''
-          const thumb = rawCover ? (rawCover.startsWith('http') ? rawCover : `https://www.tikwm.com${rawCover}`) : ''
-          const tTitle = cleanTitle(tj?.data?.title, 'HESHAN_OFC_TikTok')
-          await recordTopUserDownload()
-          return NextResponse.json({ token: '', directHref: fullUrl, title: tTitle, ext: defExt, platform, thumb })
-        }
-      } catch {}
-      return NextResponse.json({ clientFallback: 'tiktok', url: input, isAudio })
-    }
+      // Top User badge එක refresh කරනවා (count +1 වෙන්නේ /api/download/route.ts එකෙන්)
+      window.dispatchEvent(new Event('heshan-download'))
 
-    if (!mediaUrl) {
-      return NextResponse.json({
-        error: platform === 'whatsapp'
-          ? 'Could not fetch WhatsApp DP. Make sure the number has a public profile photo (e.g. 94719845166).'
-          : `Unable to fetch media (${lastDebug})`,
-      }, { status: 404 })
+      return () => clearTimeout(timer)
     }
+    prevBusyRef.current = dl.busy
+  }, [dl.busy, dl.result, dl.error, tier, url])
 
-    // WhatsApp DP preview + direct download
-    if (platform === 'whatsapp') {
-      const wpTitle = cleanTitle(pickTitle(lastJson), `WA_DP_${waNumber || 'HESHAN_OFC'}`)
-      const token = mediaUrl.startsWith('data:') ? '' : sealLink(mediaUrl, `${wpTitle}.jpg`)
-      await recordTopUserDownload()
-      return NextResponse.json({
-        token,
-        directHref: mediaUrl,
-        title: wpTitle,
-        ext: 'jpg',
-        platform: 'whatsapp',
-        thumb: mediaUrl,
-      })
-    }
+  useEffect(() => {
+    const s = document.documentElement.style
+    s.setProperty('--a', plat.colorPrimary)
+    s.setProperty('--a2', plat.colorSecondary)
+  }, [plat])
 
-    const title = cleanTitle(pickTitle(lastJson), `HESHAN_OFC_${platform}`)
-    const thumb = pickThumb(lastJson) || (image ? mediaUrl : '')
-    const token = sealLink(mediaUrl, `${title}.${mediaExt}`)
-    await recordTopUserDownload()
-    return NextResponse.json({ token, title, ext: mediaExt, platform, thumb })
-  } catch (e: any) {
-    return NextResponse.json({ error: `Server error: ${e?.message || 'unknown'}` }, { status: 500 })
+  function pick(p: PlatformConfig) {
+    setPlat(p)
+    setFmtIdx(0)
+    dl.reset()
   }
+
+  function onInput(val: string) {
+    setUrl(val)
+    const d = detectPlatform(val)
+    if (d && d.id !== plat.id) {
+      setPlat(d)
+      setFmtIdx(0)
+      dl.reset()
+    }
+  }
+
+  async function clip() {
+    if (url) {
+      setUrl('')
+      dl.reset()
+      inputRef.current?.focus()
+      return
+    }
+    try {
+      const text = await navigator.clipboard.readText()
+      if (text) onInput(text)
+    } catch {
+      inputRef.current?.focus()
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!url.trim() || dl.busy) return
+
+    const latest = getQuotaState()
+    setQuota(latest)
+    if (getRemainingDownloads(tier, latest) <= 0) {
+      setShowLimitModal(true)
+      return
+    }
+
+    dl.run({ url: url.trim(), platform: plat.id, format: plat.formats[fmtIdx]?.id || 'hd' })
+  }
+
+  const remaining = getRemainingDownloads(tier, quota)
+  const totalLimit = getTotalLimit(tier, quota)
+  const ratio = totalLimit > 0 ? Math.max(0, Math.min(1, remaining / totalLimit)) : 0
+
+  const vipShowcase = [
+    { icon: <IconFilm size={17} />, title: t('vip4kTitle'), desc: t('vip4kDesc') },
+    { icon: <IconMusic size={17} />, title: t('vipAudioTitle'), desc: t('vipAudioDesc') },
+    { icon: <IconSparkles size={17} />, title: t('vipAiTitle'), desc: t('vipAiDesc') },
+    { icon: <IconLayers size={17} />, title: t('vipBatchTitle'), desc: t('vipBatchDesc') },
+  ]
+
+  return (
+    <>
+      <style>{CSS}</style>
+
+      <div className="hero-tag fade" style={{ ['--i' as any]: 0 }}>
+        <span /> {t('brandSub')}
+      </div>
+      <h1 className="fade" style={{ ['--i' as any]: 1 }}>
+        {t('heroTitlePrefix')} <em key={plat.id}>{plat.name}</em> {t('heroTitleSuffix')}
+      </h1>
+      <p className="sub fade" style={{ ['--i' as any]: 2 }}>
+        {t('heroSub')}
+      </p>
+
+      {/* Top Downloader Badge (Realistic Gold Medal) */}
+      <div className="x-top-user fade" style={{ ['--i' as any]: 2 }}>
+        <TopUserBadge />
+      </div>
+
+      {/* Daily Quota & VIP Status Bar */}
+      <div className={`x-quota fade${tier === 'premium' ? ' vip' : ''}`} style={{ ['--i' as any]: 2 }}>
+        {tier === 'premium' ? (
+          <span className="x-vip-on">
+            <IconCrown size={16} /> {t('vipActive')}
+          </span>
+        ) : (
+          <>
+            <span className="x-quota-text">
+              <IconBolt size={15} /> {t('todayDownloads')}{' '}
+              <strong key={remaining} className={`x-num ${remaining > 0 ? 'ok' : 'no'}`}>
+                {remaining} / {totalLimit} {t('left')}
+              </strong>
+              {quota.bonus > 0 && <span className="x-bonus">({t('bonusActive')})</span>}
+            </span>
+
+            <div className="x-actions">
+              {!quota.bonusClaimed && (
+                <button type="button" className="x-btn x-btn-green x-press" onClick={() => setShowLimitModal(true)}>
+                  <IconGift size={13} /> {t('freeBonusBtn')}
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="x-btn x-btn-gold x-press"
+                onClick={() => openVipFor('Unlimited VIP Access')}
+              >
+                <IconCrown size={13} /> {t('unlockVip')}
+              </button>
+            </div>
+
+            <div className={`x-meter${ratio <= 0.34 ? ' low' : ''}`} aria-hidden="true">
+              <span style={{ transform: `scaleX(${ratio})` }} />
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Platform Selector Grid */}
+      <div className="plats fade" style={{ ['--i' as any]: 3 }}>
+        {PLATFORMS.map((p) => (
+          <button key={p.id} type="button" className={p.id === plat.id ? 'on' : ''} onClick={() => pick(p)}>
+            <i>
+              <PlatIcon id={p.id} />
+            </i>
+            {p.name}
+          </button>
+        ))}
+      </div>
+
+      {/* Main Downloader Box */}
+      <form className="box fade" style={{ ['--i' as any]: 4 }} onSubmit={submit}>
+        <div className="row">
+          <div className="input-wrap">
+            <input
+              ref={inputRef}
+              value={url}
+              onChange={(e) => onInput(e.target.value)}
+              placeholder={plat.placeholder}
+              inputMode={plat.id === 'whatsapp' ? 'tel' : 'url'}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button type="button" className="action-chip" onClick={clip}>
+              {url ? t('clear') : t('paste')}
+            </button>
+          </div>
+          <button className="btn" type="submit" disabled={busy(dl.busy, url)}>
+            {dl.busy ? (
+              <span className="spin" />
+            ) : (
+              <>
+                <IconDownload size={16} />
+                {t('download')}
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="fmt">
+          {plat.formats.map((f, i) => (
+            <button key={f.id} type="button" className={i === fmtIdx ? 'on' : ''} onClick={() => setFmtIdx(i)}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <CompactProgress percent={dl.pct} status={dl.stat} error={dl.error} />
+        {dl.result && <ResultCard result={dl.result} icon={plat.icon} name={plat.name} />}
+      </form>
+
+      {/* VIP PRO SHOWCASE: Only visible to Normal/Guest users; hides automatically once Premium is unlocked */}
+      {tier !== 'premium' && (
+        <div className="vip-gold-card fade" style={{ ['--i' as any]: 5, marginTop: 18, borderRadius: 22, padding: 16 }}>
+          <div className="x-vip-head">
+            <div className="x-vip-title">
+              <IconCrown size={16} />
+              <span>{t('vipShowcaseTitle')}</span>
+            </div>
+            <button type="button" className="x-btn x-btn-pill x-press" onClick={() => openVipFor('VIP Pro Studio')}>
+              {t('unlockVip')}
+            </button>
+          </div>
+
+          <div className="vip-feature-grid">
+            {vipShowcase.map((item, n) => (
+              <button
+                key={item.title}
+                type="button"
+                className="vip-feat-item x-press"
+                style={{ ['--n' as any]: n }}
+                onClick={() => openVipFor(item.title)}
+              >
+                <div className="x-feat-top">
+                  <span className="x-feat-ico">{item.icon}</span>
+                  <span className="x-badge">
+                    <IconLock size={10} /> {t('vipBadge')}
+                  </span>
+                </div>
+                <div className="x-feat-title">{item.title}</div>
+                <div className="x-feat-desc">{item.desc}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <LiveStats />
+
+      {tier !== 'premium' && <ChannelPromo />}
+
+      <FullScreenAdModal open={showAd && tier !== 'premium'} onClose={() => setShowAd(false)} />
+
+      <LimitShareModal
+        open={showLimitModal}
+        tier={tier}
+        quota={quota}
+        onClose={() => setShowLimitModal(false)}
+        onQuotaUpdate={(next) => setQuota(next)}
+      />
+
+      {/* Gift Box Celebration Animation when Premium is Unlocked */}
+      <VipGiftModal isPremium={tier === 'premium'} userKey={userIdentifier} />
+    </>
+  )
 }
+
+const busy = (b: boolean, u: string) => b || !u.trim()
