@@ -86,7 +86,8 @@ const HELP = `🤖 HESHAN X Admin
 📊 .stats → Totals
 💾 .backup → Export users CSV
 ⚡ .ping → Speed & RAM
-🌐 .web → Official Web App Link`
+🌐 .web → Official Web App Link
+🎄 .xmas → Give 7-day gift to all normal users`
 
 function fmtUser(u: any) {
   const isPrem = u.plan === 'premium' && (!u.premiumUntil || new Date(u.premiumUntil) > new Date())
@@ -115,6 +116,23 @@ AI Tools, Music, Movies, Images සහ Downloader ඇතුළු සියල�
   }
 
   await connectDB()
+
+  if (c === 'xmas') {
+    const giftUntil = new Date(Date.now() + 7 * 864e5)
+    const res = await User.updateMany(
+      {
+        $or: [
+          { plan: { $ne: 'premium' } },
+          { plan: 'premium', premiumUntil: { $ne: null, $lte: new Date() } },
+        ],
+      },
+      { $set: { plan: 'premium', premiumUntil: giftUntil } }
+    )
+    return `🎄 *Merry Christmas Gift Applied!*
+🎁 Upgraded Users: ${res.modifiedCount}
+⏳ Free Premium Until: ${giftUntil.toLocaleDateString('en-GB')}
+(Existing active/lifetime premium users unchanged)`
+  }
 
   if (c === 'stats') {
     const [t, p] = await Promise.all([
