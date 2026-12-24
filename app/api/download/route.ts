@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
+import mongoose from 'mongoose'
 import { sealLink } from '@/lib/vault'
 import { pickMedia, pickTitle } from '@/lib/extract'
 import { PLATFORM_IDS } from '@/config/platforms'
+import { verifySessionToken, isOwnerEmail } from '@/lib/auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -10,6 +13,39 @@ export const dynamic = 'force-dynamic'
 const API_BASE = 'https://api.chamindu.site/api/v1'
 const API_KEY = 'chama_api_9c55e3c6d014abbdf65054f9046a920b'
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
+const DEV_EMAIL = 'damiyamalinda@gmail.com'
+const MONGODB_URI = process.env.MONGODB_URI || ''
+
+async function recordTopUserDownload() {
+  try {
+    const cookieStore = await cookies()
+    const token = cookieStore.get('heshan_session')?.value
+    const sessionUser = verifySessionToken(token)
+    if (!sessionUser?.email) return
+
+    const email = sessionUser.email.trim().toLowerCase()
+    const name = String(sessionUser.name || '').trim()
+
+    // Developer / HESHAN OFC කොච්චර download කරත් count එක add වෙන්නේ නෑ
+    if (
+      email === DEV_EMAIL ||
+      isOwnerEmail(email) ||
+      /^heshan\s*ofc$/i.test(name)
+    ) {
+      return
+    }
+
+    if (mongoose.connection.readyState < 1) {
+      if (!MONGODB_URI) return
+      await mongoose.connect(MONGODB_URI)
+    }
+
+    await mongoose.connection.db!.collection('users').updateOne(
+      { email },
+      { $inc: { downloads: 1 } }
+    )
+  } catch {}
+}
 
 async function getJson(url: string, init?: RequestInit, timeoutMs = 11000) {
   try {
@@ -356,6 +392,7 @@ export async function POST(req: Request) {
           const rawCover = tj?.data?.cover || tj?.data?.origin_cover || ''
           const thumb = rawCover ? (rawCover.startsWith('http') ? rawCover : `https://www.tikwm.com${rawCover}`) : ''
           const tTitle = cleanTitle(tj?.data?.title, 'HESHAN_OFC_TikTok')
+          await recordTopUserDownload()
           return NextResponse.json({ token: '', directHref: fullUrl, title: tTitle, ext: defExt, platform, thumb })
         }
       } catch {}
@@ -374,6 +411,7 @@ export async function POST(req: Request) {
     if (platform === 'whatsapp') {
       const wpTitle = cleanTitle(pickTitle(lastJson), `WA_DP_${waNumber || 'HESHAN_OFC'}`)
       const token = mediaUrl.startsWith('data:') ? '' : sealLink(mediaUrl, `${wpTitle}.jpg`)
+      await recordTopUserDownload()
       return NextResponse.json({
         token,
         directHref: mediaUrl,
@@ -387,6 +425,7 @@ export async function POST(req: Request) {
     const title = cleanTitle(pickTitle(lastJson), `HESHAN_OFC_${platform}`)
     const thumb = pickThumb(lastJson) || (image ? mediaUrl : '')
     const token = sealLink(mediaUrl, `${title}.${mediaExt}`)
+    await recordTopUserDownload()
     return NextResponse.json({ token, title, ext: mediaExt, platform, thumb })
   } catch (e: any) {
     return NextResponse.json({ error: `Server error: ${e?.message || 'unknown'}` }, { status: 500 })
