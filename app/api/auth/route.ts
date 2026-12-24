@@ -77,17 +77,26 @@ export async function POST(req: Request) {
       if (exists) {
         return NextResponse.json({ error: 'මෙම Gmail ලිපිනය දැනටමත් Register වී ඇත. Login වන්න.' }, { status: 400 })
       }
+
       const owner = isOwnerEmail(email)
+      const now = new Date()
+      // Christmas gift window: through Jan 1, 2027 (SL time)
+      const isXmasPromo = now <= new Date('2027-01-01T23:59:59+05:30')
+      const giftUntil = isXmasPromo ? new Date(Date.now() + 7 * 864e5) : null
+
       const created = await User.create({
         name,
         email,
         passwordHash: hashPassword(password),
         provider: 'credentials',
-        plan: owner ? 'premium' : 'normal',
+        plan: owner || isXmasPromo ? 'premium' : 'normal',
+        premiumUntil: owner ? null : giftUntil,
       })
 
       notifyAdmin(
-        `🆕 *New User Registered!*\n👤 ${created.name}\n📧 ${created.email}\n⭐ Plan: ${owner ? 'Premium' : 'Normal'}`
+        `🆕 *New User Registered!*\n👤 ${created.name}\n📧 ${created.email}\n⭐ Plan: ${
+          owner ? 'Owner (Lifetime)' : isXmasPromo ? 'Christmas Gift (7 Days)' : 'Normal'
+        }`
       ).catch(() => {})
 
       const sessionUser = {
@@ -95,7 +104,7 @@ export async function POST(req: Request) {
         name: created.name,
         email: created.email,
         avatar: '',
-        plan: owner ? ('premium' as const) : ('normal' as const),
+        plan: owner || isXmasPromo ? ('premium' as const) : ('normal' as const),
         isOwner: owner,
       }
       const token = createSessionToken(sessionUser)
