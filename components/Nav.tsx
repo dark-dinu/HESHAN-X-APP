@@ -25,65 +25,15 @@ const NAV_ITEMS: {
   badge: string
   accent: string
 }[] = [
-  {
-    key: 'downloader',
-    href: '/',
-    label: 'Downloader',
-    desc: 'TikTok, YT, FB & IG 4K',
-    badge: 'FAST',
-    accent: '#ef4444',
-  },
-  {
-    key: 'music',
-    href: '/music',
-    label: 'Music Hub',
-    desc: '320kbps HD Stream & MP3',
-    badge: 'HD',
-    accent: '#38bdf8',
-  },
-  {
-    key: 'movies',
-    href: '/movies',
-    label: 'Movies & TV',
-    desc: 'Sinhala Sub Movies & Series',
-    badge: 'SUB',
-    accent: '#f59e0b',
-  },
-  {
-    key: 'images',
-    href: '/images',
-    label: 'Image Search',
-    desc: '4K Wallpapers & HD Photos',
-    badge: '4K',
-    accent: '#a855f7',
-  },
-  {
-    key: 'ai',
-    href: '/ai',
-    label: 'HESHAN AI',
-    desc: 'Smart Chat & HD Photo Enhancer',
-    badge: 'AI',
-    accent: '#38bdf8',
-  },
-  {
-    key: 'chat',
-    href: '/chat',
-    label: 'Community Chat',
-    desc: '24h Auto-Delete Live Room',
-    badge: '24H',
-    accent: '#10b981',
-  },
+  { key: 'downloader', href: '/', label: 'Downloader', desc: 'TikTok, YT, FB & IG 4K', badge: 'FAST', accent: '#ef4444' },
+  { key: 'music', href: '/music', label: 'Music Hub', desc: '320kbps HD Stream & MP3', badge: 'HD', accent: '#38bdf8' },
+  { key: 'movies', href: '/movies', label: 'Movies & TV', desc: 'Sinhala Sub Movies & Series', badge: 'SUB', accent: '#f59e0b' },
+  { key: 'images', href: '/images', label: 'Image Search', desc: '4K Wallpapers & HD Photos', badge: '4K', accent: '#a855f7' },
+  { key: 'ai', href: '/ai', label: 'HESHAN AI', desc: 'Smart Chat & HD Photo Enhancer', badge: 'AI', accent: '#38bdf8' },
+  { key: 'chat', href: '/chat', label: 'Community Chat', desc: '24h Auto-Delete Live Room', badge: '24H', accent: '#10b981' },
 ]
 
-function ModeIcon({
-  mode,
-  size = 18,
-  active = false,
-}: {
-  mode: ModeKey
-  size?: number
-  active?: boolean
-}) {
+function ModeIcon({ mode, size = 18, active = false }: { mode: ModeKey; size?: number; active?: boolean }) {
   if (mode === 'downloader') {
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={active ? 'heshan-icon-bounce' : ''}>
@@ -106,7 +56,7 @@ function ModeIcon({
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={active ? 'heshan-icon-pulse' : ''}>
         <rect x="2" y="3" width="20" height="18" rx="3" />
-        <path d="M7 3v18M17 3v18M2 9h5M2 15h5M17 9h5M17 15h5" />
+        <path d="M7 3v18M17 3v18M2 9h5M17 9h5M17 15h5M2 15h5" />
       </svg>
     )
   }
@@ -153,6 +103,41 @@ function UserIcon({ size = 13 }: { size?: number }) {
   )
 }
 
+function Toggle({ on, onToggle, color = '#10b981' }: { on: boolean; onToggle: () => void; color?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={on}
+      style={{
+        width: 42,
+        height: 24,
+        borderRadius: 999,
+        border: 'none',
+        padding: 3,
+        cursor: 'pointer',
+        background: on ? color : 'rgba(255,255,255,0.14)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: on ? 'flex-end' : 'flex-start',
+        transition: 'background 0.22s ease',
+        boxShadow: on ? `0 0 12px ${color}66` : 'none',
+      }}
+    >
+      <span
+        style={{
+          width: 18,
+          height: 18,
+          borderRadius: '50%',
+          background: '#fff',
+          boxShadow: '0 2px 5px rgba(0,0,0,0.35)',
+          transition: 'transform 0.2s ease',
+        }}
+      />
+    </button>
+  )
+}
+
 export default function Nav() {
   const path = usePathname()
   const {
@@ -192,12 +177,8 @@ export default function Nav() {
 
   useEffect(() => {
     const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false)
-      }
-      if (navDropRef.current && !navDropRef.current.contains(e.target as Node)) {
-        setNavDropOpen(false)
-      }
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
+      if (navDropRef.current && !navDropRef.current.contains(e.target as Node)) setNavDropOpen(false)
     }
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
@@ -246,15 +227,22 @@ export default function Nav() {
           0% { opacity: 0; transform: translateY(-10px) scale(0.94); }
           100% { opacity: 1; transform: translateY(0) scale(1); }
         }
+        @keyframes drawerIn {
+          from { transform: translateX(100%); opacity: 0.7; }
+          to { transform: translateX(0); opacity: 1; }
+        }
         @keyframes iconFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(2px); } }
         @keyframes iconPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
         .heshan-nav-drop { animation: navMenuSpring 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards; transform-origin: top center; }
         .heshan-nav-item-anim { opacity: 0; animation: navItemSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
         .heshan-user-drop { animation: userDropSpring 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards; transform-origin: top right; }
+        .heshan-drawer-v2 { animation: drawerIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
         .heshan-icon-bounce { animation: iconFloat 1.8s ease-in-out infinite; }
         .heshan-icon-wave, .heshan-icon-pulse { animation: iconPulse 2.2s ease-in-out infinite; }
         .heshan-nav-opt { transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, border-color 0.2s ease !important; }
         .heshan-nav-opt:hover { transform: translateX(3px); background: rgba(255, 255, 255, 0.06) !important; }
+        .v2-dw-btn { transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease; }
+        .v2-dw-btn:active { transform: scale(0.96); }
       `}</style>
 
       <nav
@@ -271,17 +259,7 @@ export default function Nav() {
         }}
       >
         {/* Left: Brand Logo */}
-        <Link
-          href="/"
-          className="logo"
-          style={{
-            whiteSpace: 'nowrap',
-            fontSize: 15,
-            fontWeight: 800,
-            letterSpacing: '-0.3px',
-            flexShrink: 0,
-          }}
-        >
+        <Link href="/" className="logo" style={{ whiteSpace: 'nowrap', fontSize: 15, fontWeight: 800, letterSpacing: '-0.3px', flexShrink: 0 }}>
           HESHAN <b>OFC</b>
         </Link>
 
@@ -297,9 +275,7 @@ export default function Nav() {
               gap: 6,
               padding: '6px 12px',
               borderRadius: 999,
-              border: navDropOpen
-                ? '1px solid rgba(239, 68, 68, 0.8)'
-                : '1px solid rgba(239, 68, 68, 0.42)',
+              border: navDropOpen ? '1px solid rgba(239, 68, 68, 0.8)' : '1px solid rgba(239, 68, 68, 0.42)',
               background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.22), rgba(15, 23, 42, 0.94))',
               color: '#fff',
               fontSize: 11.5,
@@ -355,19 +331,7 @@ export default function Nav() {
                 gap: 5,
               }}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  fontSize: 10,
-                  fontWeight: 800,
-                  letterSpacing: '0.09em',
-                  color: '#64748b',
-                  padding: '3px 9px 2px',
-                  textTransform: 'uppercase',
-                }}
-              >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 10, fontWeight: 800, letterSpacing: '0.09em', color: '#64748b', padding: '3px 9px 2px', textTransform: 'uppercase' }}>
                 <span>Select Mode</span>
                 <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#ef4444', boxShadow: '0 0 8px #ef4444' }} />
               </div>
@@ -388,12 +352,8 @@ export default function Nav() {
                       padding: '8px 11px',
                       borderRadius: 14,
                       textDecoration: 'none',
-                      background: active
-                        ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.24), rgba(153, 27, 27, 0.14))'
-                        : 'rgba(255, 255, 255, 0.025)',
-                      border: active
-                        ? '1px solid rgba(239, 68, 68, 0.55)'
-                        : '1px solid rgba(255, 255, 255, 0.06)',
+                      background: active ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.24), rgba(153, 27, 27, 0.14))' : 'rgba(255, 255, 255, 0.025)',
+                      border: active ? '1px solid rgba(239, 68, 68, 0.55)' : '1px solid rgba(255, 255, 255, 0.06)',
                     }}
                   >
                     <div
@@ -401,9 +361,7 @@ export default function Nav() {
                         width: 35,
                         height: 35,
                         borderRadius: 11,
-                        background: active
-                          ? 'linear-gradient(135deg, #ef4444, #b91c1c)'
-                          : 'rgba(255, 255, 255, 0.06)',
+                        background: active ? 'linear-gradient(135deg, #ef4444, #b91c1c)' : 'rgba(255, 255, 255, 0.06)',
                         color: active ? '#ffffff' : item.accent,
                         display: 'grid',
                         placeItems: 'center',
@@ -412,20 +370,10 @@ export default function Nav() {
                     >
                       <ModeIcon mode={item.key} size={17} active={active} />
                     </div>
-
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
                         <span style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{item.label}</span>
-                        <span
-                          style={{
-                            fontSize: 9,
-                            fontWeight: 800,
-                            padding: '2px 6px',
-                            borderRadius: 6,
-                            background: 'rgba(239, 68, 68, 0.2)',
-                            color: '#f87171',
-                          }}
-                        >
+                        <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 6px', borderRadius: 6, background: 'rgba(239, 68, 68, 0.2)', color: '#f87171' }}>
                           {item.badge}
                         </span>
                       </div>
@@ -440,7 +388,7 @@ export default function Nav() {
           )}
         </div>
 
-        {/* Right: User Profile / Sign In + 3-Lines Menu at Far Right */}
+        {/* Right: User Profile / Sign In + 3-Lines Menu */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           {user ? (
             <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
@@ -597,7 +545,6 @@ export default function Nav() {
             </button>
           )}
 
-          {/* 3-Lines Hamburger Menu Button at Far Right Corner */}
           <button
             type="button"
             aria-label="Open Menu"
@@ -612,7 +559,6 @@ export default function Nav() {
               display: 'grid',
               placeItems: 'center',
               cursor: 'pointer',
-              transition: 'all 0.2s ease',
               flexShrink: 0,
             }}
           >
@@ -625,34 +571,126 @@ export default function Nav() {
         </div>
       </nav>
 
-      {/* 3-LINES HAMBURGER DRAWER MENU (Opens from Right Side) */}
+      {/* UPGRADED V2 QUALITY DRAWER MENU */}
       {drawerOpen && (
         <>
           <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)} />
-          <aside className="drawer-panel right-drawer">
-            {/* Drawer Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 12, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+          <aside
+            className="drawer-panel right-drawer heshan-drawer-v2"
+            style={{
+              background: 'linear-gradient(180deg, rgba(16, 12, 22, 0.98) 0%, rgba(8, 10, 18, 0.99) 100%)',
+              borderLeft: '1px solid rgba(239, 68, 68, 0.25)',
+              boxShadow: '-24px 0 60px rgba(0,0,0,0.85)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              padding: '16px 14px 20px',
+              overflowY: 'auto',
+            }}
+          >
+            {/* Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#fff' }}>
+                <div style={{ fontSize: 17, fontWeight: 900, color: '#fff', letterSpacing: '-0.02em' }}>
                   HESHAN <span style={{ color: '#ef4444' }}>OFC</span>
                 </div>
-                <div style={{ fontSize: 11, color: '#94a3b8' }}>{t('menuSubtitle')}</div>
+                <div style={{ fontSize: 10.5, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#22c55e', boxShadow: '0 0 8px #22c55e' }} />
+                  Official App • app.heshanofc.site
+                </div>
               </div>
               <button
                 onClick={() => setDrawerOpen(false)}
+                className="v2-dw-btn"
                 style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 10,
-                  background: 'rgba(255,255,255,0.08)',
-                  border: '1px solid rgba(255,255,255,0.1)',
+                  width: 34,
+                  height: 34,
+                  borderRadius: 11,
+                  background: 'rgba(255,255,255,0.07)',
+                  border: '1px solid rgba(255,255,255,0.12)',
                   color: '#fff',
                   cursor: 'pointer',
-                  fontWeight: 700,
+                  fontWeight: 800,
                 }}
               >
                 ✕
               </button>
+            </div>
+
+            {/* Developer Profile Card */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 11,
+                padding: '11px 12px',
+                borderRadius: 16,
+                background: 'linear-gradient(135deg, rgba(239,68,68,0.18), rgba(15,23,42,0.85))',
+                border: '1px solid rgba(239,68,68,0.32)',
+              }}
+            >
+              <img
+                src="https://files.catbox.moe/6k22ob.jpg"
+                alt="Heshan OFC"
+                style={{
+                  width: 46,
+                  height: 46,
+                  borderRadius: '50%',
+                  objectFit: 'cover',
+                  border: '2px solid #ef4444',
+                  boxShadow: '0 0 14px rgba(239,68,68,0.45)',
+                  flexShrink: 0,
+                }}
+              />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: '#fff', display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <span>Dinidu Heshan</span>
+                  <span style={{ fontSize: 9, padding: '1px 5px', borderRadius: 99, background: 'rgba(56,189,248,0.2)', color: '#38bdf8', fontWeight: 800 }}>
+                    DEV
+                  </span>
+                </div>
+                <div style={{ fontSize: 10.5, color: '#cbd5e1', marginTop: 2 }}>
+                  Bot & Web Developer • HESHAN OFC
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Mode Shortcuts */}
+            <div>
+              <div style={{ fontSize: 10, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 8, paddingLeft: 2 }}>
+                Quick Apps
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7 }}>
+                {NAV_ITEMS.map((item) => {
+                  const active = item.href === '/' ? path === '/' : path.startsWith(item.href)
+                  return (
+                    <Link
+                      key={item.key}
+                      href={item.href}
+                      onClick={() => setDrawerOpen(false)}
+                      className="v2-dw-btn"
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 5,
+                        padding: '10px 4px',
+                        borderRadius: 14,
+                        textDecoration: 'none',
+                        background: active ? 'linear-gradient(135deg, rgba(239,68,68,0.28), rgba(153,27,27,0.18))' : 'rgba(255,255,255,0.035)',
+                        border: active ? '1px solid rgba(239,68,68,0.6)' : '1px solid rgba(255,255,255,0.07)',
+                        color: active ? '#fff' : '#cbd5e1',
+                      }}
+                    >
+                      <span style={{ color: active ? '#fca5a5' : item.accent }}>
+                        <ModeIcon mode={item.key} size={17} />
+                      </span>
+                      <span style={{ fontSize: 10.5, fontWeight: 700, textAlign: 'center' }}>{item.label.split(' ')[0]}</span>
+                    </Link>
+                  )
+                })}
+              </div>
             </div>
 
             {/* VIP Banner inside Menu */}
@@ -663,35 +701,28 @@ export default function Nav() {
                   setDrawerOpen(false)
                   setVipModalOpen(true)
                 }}
-                className="vip-gold-card"
-                style={{
-                  width: '100%',
-                  padding: '13px 14px',
-                  borderRadius: 16,
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  color: '#fff',
-                }}
+                className="vip-gold-card v2-dw-btn"
+                style={{ width: '100%', padding: '12px 14px', borderRadius: 16, textAlign: 'left', cursor: 'pointer', color: '#fff' }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13.5, fontWeight: 800, color: '#facc15' }}>
-                  <CrownIcon size={16} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 800, color: '#facc15' }}>
+                  <CrownIcon size={15} />
                   <span>{t('upgradeVipCta')}</span>
                 </div>
-                <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 4 }}>
-                  4K Ultra HD • 320kbps Audio • Zero Ads • Priority Proxy
+                <div style={{ fontSize: 10.5, color: '#cbd5e1', marginTop: 3 }}>
+                  4K Ultra HD • 320kbps Audio • Zero Ads
                 </div>
               </button>
             )}
 
             {/* SETTINGS SECTION */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 16, padding: 12 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
+            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, padding: 12 }}>
+              <div style={{ fontSize: 10.5, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
                 ⚙️ {t('settings')}
               </div>
 
               {/* Language Switcher */}
               <div style={{ marginBottom: 12 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#e2e8f0', marginBottom: 6 }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#e2e8f0', marginBottom: 6 }}>
                   🌐 {t('language')}
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
@@ -706,14 +737,15 @@ export default function Nav() {
                       key={item.code}
                       type="button"
                       onClick={() => setLang(item.code)}
+                      className="v2-dw-btn"
                       style={{
-                        padding: '7px 6px',
+                        padding: '7px 4px',
                         borderRadius: 10,
-                        fontSize: 11.5,
+                        fontSize: 11,
                         fontWeight: 700,
                         cursor: 'pointer',
                         border: lang === item.code ? '1px solid #ef4444' : '1px solid rgba(255,255,255,0.1)',
-                        background: lang === item.code ? 'rgba(239, 68, 68, 0.22)' : 'rgba(15, 23, 42, 0.7)',
+                        background: lang === item.code ? 'linear-gradient(135deg, rgba(239,68,68,0.35), rgba(153,27,27,0.22))' : 'rgba(15, 23, 42, 0.7)',
                         color: lang === item.code ? '#fff' : '#94a3b8',
                       }}
                     >
@@ -723,74 +755,79 @@ export default function Nav() {
                 </div>
               </div>
 
-              {/* Smooth Animations Toggle */}
+              {/* Smooth Toggle Switches */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                 <span style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>✨ {t('animations')}</span>
-                <button
-                  type="button"
-                  onClick={() => setAnimationsOn(!animationsOn)}
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    fontSize: 11,
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    border: 'none',
-                    background: animationsOn ? '#10b981' : 'rgba(255,255,255,0.12)',
-                    color: '#fff',
-                  }}
-                >
-                  {animationsOn ? 'ON' : 'OFF'}
-                </button>
+                <Toggle on={animationsOn} onToggle={() => setAnimationsOn(!animationsOn)} color="#10b981" />
               </div>
 
-              {/* Christmas Snowfall Toggle */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                 <span style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>❄️ {t('snowEffect')}</span>
-                <button
-                  type="button"
-                  onClick={() => setSnowOn(!snowOn)}
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    fontSize: 11,
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    border: 'none',
-                    background: snowOn ? '#38bdf8' : 'rgba(255,255,255,0.12)',
-                    color: '#fff',
-                  }}
-                >
-                  {snowOn ? 'ON' : 'OFF'}
-                </button>
+                <Toggle on={snowOn} onToggle={() => setSnowOn(!snowOn)} color="#38bdf8" />
               </div>
 
-              {/* Data Saver Toggle */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                 <span style={{ fontSize: 12, fontWeight: 600, color: '#cbd5e1' }}>⚡ {t('dataSaver')}</span>
-                <button
-                  type="button"
-                  onClick={() => setDataSaver(!dataSaver)}
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    fontSize: 11,
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    border: 'none',
-                    background: dataSaver ? '#38bdf8' : 'rgba(255,255,255,0.12)',
-                    color: '#fff',
-                  }}
-                >
-                  {dataSaver ? 'ON' : 'OFF'}
-                </button>
+                <Toggle on={dataSaver} onToggle={() => setDataSaver(!dataSaver)} color="#38bdf8" />
               </div>
             </div>
 
-            {/* MENU LINKS: Contact, Privacy, Policy */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {/* Social Links Row */}
+            <div>
+              <div style={{ fontSize: 10, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 8, paddingLeft: 2 }}>
+                Connect With Us
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
+                {[
+                  { label: 'Channel', href: 'https://whatsapp.com/channel/0029VbAQYhXDZ4Lfo9K5gh1V', bg: '#16a34a', icon: 'WA' },
+                  { label: 'YouTube', href: 'https://www.youtube.com/@Heshan_DH', bg: '#dc2626', icon: 'YT' },
+                  { label: 'TikTok', href: 'https://vt.tiktok.com/ZSgJSCL5k/', bg: '#1f2937', icon: 'TT' },
+                  { label: 'Website', href: 'https://heshan.devofc.top', bg: '#2563eb', icon: 'WEB' },
+                ].map((s) => (
+                  <a
+                    key={s.label}
+                    href={s.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="v2-dw-btn"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '8px 4px',
+                      borderRadius: 12,
+                      textDecoration: 'none',
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.09)',
+                      color: '#fff',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 9,
+                        background: s.bg,
+                        display: 'grid',
+                        placeItems: 'center',
+                        fontSize: 9.5,
+                        fontWeight: 900,
+                      }}
+                    >
+                      {s.icon}
+                    </span>
+                    <span style={{ fontSize: 9.5, fontWeight: 700, color: '#cbd5e1' }}>{s.label}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            {/* Action Links: Contact, Privacy, Policy */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
               <button
                 type="button"
+                className="v2-dw-btn"
                 onClick={() => {
                   setDrawerOpen(false)
                   setInfoSheet('contact')
@@ -801,8 +838,8 @@ export default function Nav() {
                   justifyContent: 'space-between',
                   padding: '12px 14px',
                   borderRadius: 14,
-                  background: 'rgba(16, 185, 129, 0.1)',
-                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                  background: 'linear-gradient(135deg, rgba(16,185,129,0.22), rgba(5,150,105,0.12))',
+                  border: '1px solid rgba(16, 185, 129, 0.4)',
                   color: '#ecfdf5',
                   fontSize: 12.5,
                   fontWeight: 700,
@@ -810,11 +847,12 @@ export default function Nav() {
                 }}
               >
                 <span>📞 {t('contactDev')}</span>
-                <span style={{ fontSize: 11, color: '#34d399' }}>+94 71 984 5166 →</span>
+                <span style={{ fontSize: 11, color: '#34d399', fontWeight: 800 }}>+94 71 984 5166 →</span>
               </button>
 
               <button
                 type="button"
+                className="v2-dw-btn"
                 onClick={() => {
                   setDrawerOpen(false)
                   setInfoSheet('privacy')
@@ -823,12 +861,12 @@ export default function Nav() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '12px 14px',
+                  padding: '11px 14px',
                   borderRadius: 14,
                   background: 'rgba(255, 255, 255, 0.04)',
                   border: '1px solid rgba(255, 255, 255, 0.08)',
                   color: '#f1f5f9',
-                  fontSize: 12.5,
+                  fontSize: 12,
                   fontWeight: 600,
                   cursor: 'pointer',
                 }}
@@ -839,6 +877,7 @@ export default function Nav() {
 
               <button
                 type="button"
+                className="v2-dw-btn"
                 onClick={() => {
                   setDrawerOpen(false)
                   setInfoSheet('terms')
@@ -847,12 +886,12 @@ export default function Nav() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '12px 14px',
+                  padding: '11px 14px',
                   borderRadius: 14,
                   background: 'rgba(255, 255, 255, 0.04)',
                   border: '1px solid rgba(255, 255, 255, 0.08)',
                   color: '#f1f5f9',
-                  fontSize: 12.5,
+                  fontSize: 12,
                   fontWeight: 600,
                   cursor: 'pointer',
                 }}
@@ -862,7 +901,7 @@ export default function Nav() {
               </button>
             </div>
 
-            <div style={{ marginTop: 'auto', textAlign: 'center', fontSize: 11, color: '#64748b', paddingTop: 12 }}>
+            <div style={{ marginTop: 'auto', textAlign: 'center', fontSize: 10.5, color: '#64748b', paddingTop: 10 }}>
               Verified Official Domain: <strong style={{ color: '#94a3b8' }}>app.heshanofc.site</strong>
             </div>
           </aside>
