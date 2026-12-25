@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { signInWithPopup } from 'firebase/auth'
 import { auth, googleProvider } from '@/lib/firebase'
+import HeshanFox from '@/components/HeshanFox'
 
 export type AuthUser = {
   id: string
@@ -84,6 +85,8 @@ export default function AuthModal({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
+  const [pwFocused, setPwFocused] = useState(false)
+  const [activeField, setActiveField] = useState<'name' | 'email' | 'password' | null>(null)
   const [capsOn, setCapsOn] = useState(false)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
@@ -93,6 +96,13 @@ export default function AuthModal({
   const firstFieldRef = useRef<HTMLInputElement>(null)
 
   const strength = useMemo(() => getStrength(password), [password])
+
+  const foxLookOffset =
+    activeField === 'name'
+      ? Math.min(5, Math.max(-5, name.length / 3.5 - 3))
+      : activeField === 'email'
+        ? Math.min(5, Math.max(-5, email.length / 4.5 - 3))
+        : 0
 
   useEffect(() => {
     if (!open) return
@@ -114,6 +124,7 @@ export default function AuthModal({
     setMode(m)
     setError('')
     setShowPw(false)
+    setPwFocused(false)
   }
 
   const handleGoogleSignIn = async () => {
@@ -192,176 +203,195 @@ export default function AuthModal({
   return (
     <div className="am-overlay" onClick={onClose} role="presentation">
       <style>{css}</style>
-      <div
-        className="am-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="am-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="am-glow" aria-hidden="true" />
+      <div className="am-shell" onClick={(e) => e.stopPropagation()}>
+        <HeshanFox
+          hideEyes={pwFocused && !showPw}
+          lookOffset={foxLookOffset}
+          busy={loading || googleLoading}
+        />
 
-        {success ? (
-          <div className="am-success">
-            <div className="am-success-ring"><CheckIcon /></div>
-            <h3>{isLogin ? 'Signed in' : 'Account created'}</h3>
-            <p>{isLogin ? 'Welcome back. Redirecting you now.' : 'You’re all set. Taking you in.'}</p>
-          </div>
-        ) : (
-          <>
-            <button type="button" className="am-close" onClick={onClose} aria-label="Close">
-              <CloseIcon />
-            </button>
+        <div
+          className="am-card"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="am-title"
+        >
+          <div className="am-glow" aria-hidden="true" />
 
-            <header className="am-head">
-              <h3 id="am-title">{isLogin ? 'Welcome back' : 'Create your account'}</h3>
-              <p>
-                {isLogin
-                  ? 'Continue with Google or sign in with your email.'
-                  : 'Sign up instantly with Google or your email.'}
-              </p>
-            </header>
-
-            <button
-              type="button"
-              className="am-google"
-              onClick={handleGoogleSignIn}
-              disabled={googleLoading || loading}
-            >
-              {googleLoading ? (
-                <>
-                  <span className="am-spin-dark" aria-hidden="true" />
-                  Connecting to Google…
-                </>
-              ) : (
-                <>
-                  <GoogleGIcon />
-                  Continue with Google
-                </>
-              )}
-            </button>
-
-            <div className="am-divider">
-              <span>or with email</span>
+          {success ? (
+            <div className="am-success">
+              <div className="am-success-ring"><CheckIcon /></div>
+              <h3>{isLogin ? 'Signed in' : 'Account created'}</h3>
+              <p>{isLogin ? 'Welcome back. Redirecting you now.' : 'You’re all set. Taking you in.'}</p>
             </div>
-
-            <div className="am-tabs" role="tablist" data-mode={mode}>
-              <span className="am-tab-pill" aria-hidden="true" />
-              <button type="button" role="tab" aria-selected={isLogin} className={isLogin ? 'on' : ''} onClick={() => switchMode('login')}>
-                Sign in
+          ) : (
+            <>
+              <button type="button" className="am-close" onClick={onClose} aria-label="Close">
+                <CloseIcon />
               </button>
-              <button type="button" role="tab" aria-selected={!isLogin} className={!isLogin ? 'on' : ''} onClick={() => switchMode('register')}>
-                Register
-              </button>
-            </div>
 
-            <form onSubmit={submit} className="am-form" key={mode} noValidate={false}>
-              {!isLogin && (
+              <header className="am-head">
+                <h3 id="am-title">{isLogin ? 'Welcome back' : 'Create your account'}</h3>
+                <p>
+                  {isLogin
+                    ? 'Continue with Google or sign in with your email.'
+                    : 'Sign up instantly with Google or your email.'}
+                </p>
+              </header>
+
+              <button
+                type="button"
+                className="am-google"
+                onClick={handleGoogleSignIn}
+                disabled={googleLoading || loading}
+              >
+                {googleLoading ? (
+                  <>
+                    <span className="am-spin-dark" aria-hidden="true" />
+                    Connecting to Google…
+                  </>
+                ) : (
+                  <>
+                    <GoogleGIcon />
+                    Continue with Google
+                  </>
+                )}
+              </button>
+
+              <div className="am-divider">
+                <span>or with email</span>
+              </div>
+
+              <div className="am-tabs" role="tablist" data-mode={mode}>
+                <span className="am-tab-pill" aria-hidden="true" />
+                <button type="button" role="tab" aria-selected={isLogin} className={isLogin ? 'on' : ''} onClick={() => switchMode('login')}>
+                  Sign in
+                </button>
+                <button type="button" role="tab" aria-selected={!isLogin} className={!isLogin ? 'on' : ''} onClick={() => switchMode('register')}>
+                  Register
+                </button>
+              </div>
+
+              <form onSubmit={submit} className="am-form" key={mode} noValidate={false}>
+                {!isLogin && (
+                  <label className="am-field">
+                    <span className="am-label">Full name</span>
+                    <span className="am-input-wrap">
+                      <span className="am-ico"><UserIcon /></span>
+                      <input
+                        ref={firstFieldRef}
+                        type="text"
+                        name="name"
+                        autoComplete="name"
+                        placeholder="e.g. Dinidu Heshan"
+                        value={name}
+                        onFocus={() => setActiveField('name')}
+                        onBlur={() => setActiveField(null)}
+                        onChange={(e) => setName(e.target.value)}
+                        required
+                      />
+                    </span>
+                  </label>
+                )}
+
                 <label className="am-field">
-                  <span className="am-label">Full name</span>
+                  <span className="am-label">Email address</span>
                   <span className="am-input-wrap">
-                    <span className="am-ico"><UserIcon /></span>
+                    <span className="am-ico"><MailIcon /></span>
                     <input
-                      ref={firstFieldRef}
-                      type="text"
-                      name="name"
-                      autoComplete="name"
-                      placeholder="e.g. Dinidu Heshan"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      ref={isLogin ? firstFieldRef : undefined}
+                      type="email"
+                      name="email"
+                      autoComplete="email"
+                      inputMode="email"
+                      placeholder="you@gmail.com"
+                      value={email}
+                      onFocus={() => setActiveField('email')}
+                      onBlur={() => setActiveField(null)}
+                      onChange={(e) => setEmail(e.target.value)}
                       required
                     />
                   </span>
                 </label>
-              )}
 
-              <label className="am-field">
-                <span className="am-label">Email address</span>
-                <span className="am-input-wrap">
-                  <span className="am-ico"><MailIcon /></span>
-                  <input
-                    ref={isLogin ? firstFieldRef : undefined}
-                    type="email"
-                    name="email"
-                    autoComplete="email"
-                    inputMode="email"
-                    placeholder="you@gmail.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </span>
-              </label>
+                <label className="am-field">
+                  <span className="am-label">Password</span>
+                  <span className="am-input-wrap">
+                    <span className="am-ico"><LockIcon /></span>
+                    <input
+                      type={showPw ? 'text' : 'password'}
+                      name="password"
+                      autoComplete={isLogin ? 'current-password' : 'new-password'}
+                      placeholder={isLogin ? 'Enter your password' : 'At least 6 characters'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      onFocus={() => {
+                        setPwFocused(true)
+                        setActiveField('password')
+                      }}
+                      onKeyUp={(e) => setCapsOn(e.getModifierState && e.getModifierState('CapsLock'))}
+                      onBlur={() => {
+                        setCapsOn(false)
+                        setPwFocused(false)
+                        setActiveField(null)
+                      }}
+                      required
+                      minLength={6}
+                    />
+                    <button
+                      type="button"
+                      className="am-eye"
+                      onClick={() => setShowPw((v) => !v)}
+                      aria-label={showPw ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPw}
+                    >
+                      {showPw ? <EyeOffIcon /> : <EyeIcon />}
+                    </button>
+                  </span>
+                  {capsOn && <span className="am-hint warn">Caps Lock is on</span>}
+                </label>
 
-              <label className="am-field">
-                <span className="am-label">Password</span>
-                <span className="am-input-wrap">
-                  <span className="am-ico"><LockIcon /></span>
-                  <input
-                    type={showPw ? 'text' : 'password'}
-                    name="password"
-                    autoComplete={isLogin ? 'current-password' : 'new-password'}
-                    placeholder={isLogin ? 'Enter your password' : 'At least 6 characters'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onKeyUp={(e) => setCapsOn(e.getModifierState && e.getModifierState('CapsLock'))}
-                    onBlur={() => setCapsOn(false)}
-                    required
-                    minLength={6}
-                  />
-                  <button
-                    type="button"
-                    className="am-eye"
-                    onClick={() => setShowPw((v) => !v)}
-                    aria-label={showPw ? 'Hide password' : 'Show password'}
-                    aria-pressed={showPw}
-                  >
-                    {showPw ? <EyeOffIcon /> : <EyeIcon />}
-                  </button>
-                </span>
-                {capsOn && <span className="am-hint warn">Caps Lock is on</span>}
-              </label>
-
-              {!isLogin && password.length > 0 && (
-                <div className="am-strength" aria-live="polite">
-                  <div className="am-bars">
-                    {[0, 1, 2, 3].map((i) => (
-                      <span key={i} style={{ background: i < Math.max(strength.score, 1) && password.length > 0 ? strength.color : undefined }} />
-                    ))}
+                {!isLogin && password.length > 0 && (
+                  <div className="am-strength" aria-live="polite">
+                    <div className="am-bars">
+                      {[0, 1, 2, 3].map((i) => (
+                        <span key={i} style={{ background: i < Math.max(strength.score, 1) && password.length > 0 ? strength.color : undefined }} />
+                      ))}
+                    </div>
+                    <span style={{ color: strength.color }}>{strength.label}</span>
                   </div>
-                  <span style={{ color: strength.color }}>{strength.label}</span>
-                </div>
-              )}
-
-              {error && (
-                <div key={shake} className="am-error" role="alert">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></svg>
-                  {error}
-                </div>
-              )}
-
-              <button type="submit" className="am-submit" disabled={loading || googleLoading}>
-                {loading ? (
-                  <>
-                    <span className="am-spin" aria-hidden="true" />
-                    {isLogin ? 'Signing in…' : 'Creating account…'}
-                  </>
-                ) : isLogin ? (
-                  'Sign in'
-                ) : (
-                  'Create account'
                 )}
-              </button>
-            </form>
 
-            <p className="am-foot">
-              {isLogin ? 'New here?' : 'Already have an account?'}{' '}
-              <button type="button" onClick={() => switchMode(isLogin ? 'register' : 'login')}>
-                {isLogin ? 'Create an account' : 'Sign in'}
-              </button>
-            </p>
-          </>
-        )}
+                {error && (
+                  <div key={shake} className="am-error" role="alert">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></svg>
+                    {error}
+                  </div>
+                )}
+
+                <button type="submit" className="am-submit" disabled={loading || googleLoading}>
+                  {loading ? (
+                    <>
+                      <span className="am-spin" aria-hidden="true" />
+                      {isLogin ? 'Signing in…' : 'Creating account…'}
+                    </>
+                  ) : isLogin ? (
+                    'Sign in'
+                  ) : (
+                    'Create account'
+                  )}
+                </button>
+              </form>
+
+              <p className="am-foot">
+                {isLogin ? 'New here?' : 'Already have an account?'}{' '}
+                <button type="button" onClick={() => switchMode(isLogin ? 'register' : 'login')}>
+                  {isLogin ? 'Create an account' : 'Sign in'}
+                </button>
+              </p>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -369,17 +399,18 @@ export default function AuthModal({
 
 const css = `
 .am-overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;
-  background:radial-gradient(1200px 600px at 50% -10%,rgba(37,99,235,.18),transparent 60%),rgba(2,6,23,.78);
+  background:radial-gradient(1200px 600px at 50% -10%,rgba(239,68,68,.18),transparent 60%),rgba(2,6,23,.82);
   backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%);
   animation:am-fade .25s ease-out}
-.am-card{position:relative;width:100%;max-width:400px;max-height:92vh;overflow-y:auto;padding:24px 22px 20px;border-radius:26px;color:#e2e8f0;
-  font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
-  background:linear-gradient(180deg,rgba(21,31,56,.92),rgba(10,16,34,.96));
-  border:1px solid rgba(148,197,255,.16);
-  box-shadow:0 0 0 1px rgba(255,255,255,.03) inset,0 1px 0 rgba(255,255,255,.08) inset,0 40px 90px -20px rgba(0,0,0,.75),0 0 80px -30px rgba(56,189,248,.35);
+.am-shell{position:relative;width:100%;max-width:400px;display:flex;flex-direction:column;align-items:stretch;
   animation:am-pop .38s cubic-bezier(.2,.9,.25,1.05)}
+.am-card{position:relative;width:100%;max-height:78vh;overflow-y:auto;padding:28px 22px 20px;border-radius:26px;color:#e2e8f0;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  background:linear-gradient(180deg,rgba(24,18,28,.95),rgba(10,12,20,.98));
+  border:1px solid rgba(248,113,113,.22);
+  box-shadow:0 0 0 1px rgba(255,255,255,.03) inset,0 1px 0 rgba(255,255,255,.08) inset,0 40px 90px -20px rgba(0,0,0,.78),0 0 80px -30px rgba(239,68,68,.35)}
 .am-glow{position:absolute;top:-120px;left:50%;width:320px;height:240px;transform:translateX(-50%);pointer-events:none;
-  background:radial-gradient(closest-side,rgba(56,189,248,.28),rgba(37,99,235,.12) 55%,transparent);filter:blur(10px)}
+  background:radial-gradient(closest-side,rgba(239,68,68,.28),rgba(185,28,28,.12) 55%,transparent);filter:blur(10px)}
 .am-close{position:absolute;top:16px;right:16px;width:34px;height:34px;display:grid;place-items:center;border-radius:999px;border:1px solid rgba(255,255,255,.08);
   background:rgba(255,255,255,.05);color:#94a3b8;cursor:pointer;transition:.18s}
 .am-close:hover{background:rgba(255,255,255,.12);color:#fff;transform:rotate(90deg)}
@@ -396,7 +427,7 @@ const css = `
 .am-tabs{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;margin-bottom:15px;border-radius:14px;
   background:rgba(2,6,23,.65);border:1px solid rgba(148,163,184,.12)}
 .am-tab-pill{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:10px;
-  background:linear-gradient(135deg,#2563eb,#38bdf8);box-shadow:0 6px 18px -4px rgba(37,99,235,.65);
+  background:linear-gradient(135deg,#dc2626,#ef4444);box-shadow:0 6px 18px -4px rgba(239,68,68,.65);
   transition:transform .32s cubic-bezier(.3,.9,.3,1)}
 .am-tabs[data-mode=register] .am-tab-pill{transform:translateX(100%)}
 .am-tabs button{position:relative;z-index:1;padding:8px 0;border:0;background:transparent;border-radius:10px;cursor:pointer;
@@ -404,15 +435,15 @@ const css = `
 .am-tabs button.on{color:#fff}
 .am-form{display:flex;flex-direction:column;gap:12px;animation:am-slide .3s ease-out}
 .am-field{display:block}
-.am-label{display:block;margin:0 0 5px 2px;font-size:12px;font-weight:500;color:#a9b8cf}
+.am-label{display:block;margin:0 0 5px 2px;font-size:12px;font-weight:500;color:#cbd5e1}
 .am-input-wrap{position:relative;display:block}
 .am-ico{position:absolute;left:14px;top:50%;transform:translateY(-50%);display:grid;color:#64748b;pointer-events:none;transition:color .2s}
 .am-input-wrap input{width:100%;box-sizing:border-box;height:45px;padding:0 46px 0 44px;border-radius:13px;font-size:14px;color:#fff;
   font-family:inherit;background:rgba(2,6,23,.6);border:1px solid rgba(148,163,184,.2);outline:none;transition:border-color .2s,box-shadow .2s,background .2s}
 .am-input-wrap input::placeholder{color:#55657e}
-.am-input-wrap input:hover{border-color:rgba(148,163,184,.38)}
-.am-input-wrap input:focus{border-color:#38bdf8;background:rgba(2,6,23,.85);box-shadow:0 0 0 4px rgba(56,189,248,.16)}
-.am-input-wrap:focus-within .am-ico{color:#38bdf8}
+.am-input-wrap input:hover{border-color:rgba(248,113,113,.4)}
+.am-input-wrap input:focus{border-color:#ef4444;background:rgba(2,6,23,.85);box-shadow:0 0 0 4px rgba(239,68,68,.16)}
+.am-input-wrap:focus-within .am-ico{color:#ef4444}
 .am-input-wrap input:-webkit-autofill{-webkit-text-fill-color:#fff;-webkit-box-shadow:0 0 0 40px #0b1226 inset}
 .am-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:10px;
   background:transparent;color:#7d8fa9;cursor:pointer;transition:.18s}
@@ -426,14 +457,14 @@ const css = `
   background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.32);animation:am-shake .4s}
 .am-error svg{flex:none;margin-top:1px}
 .am-submit{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;height:47px;margin-top:2px;border:0;border-radius:14px;cursor:pointer;
-  font:600 14.5px inherit;font-family:inherit;color:#fff;letter-spacing:.01em;background:linear-gradient(135deg,#2563eb 0%,#0ea5e9 60%,#38bdf8 100%);
-  box-shadow:0 10px 28px -8px rgba(37,99,235,.8),0 1px 0 rgba(255,255,255,.25) inset;transition:transform .15s,box-shadow .2s,filter .2s}
+  font:600 14.5px inherit;font-family:inherit;color:#fff;letter-spacing:.01em;background:linear-gradient(135deg,#dc2626 0%,#ef4444 60%,#f87171 100%);
+  box-shadow:0 10px 28px -8px rgba(239,68,68,.75),0 1px 0 rgba(255,255,255,.25) inset;transition:transform .15s,box-shadow .2s,filter .2s}
 .am-submit:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.08)}
 .am-submit:disabled{opacity:.75;cursor:not-allowed}
 .am-spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:am-rot .7s linear infinite}
 .am-spin-dark{width:16px;height:16px;border-radius:50%;border:2px solid rgba(15,23,42,.25);border-top-color:#0f172a;animation:am-rot .7s linear infinite}
 .am-foot{margin:14px 0 0;text-align:center;font-size:12.5px;color:#8394ad}
-.am-foot button{border:0;background:none;padding:0;font:600 12.5px inherit;font-family:inherit;color:#38bdf8;cursor:pointer}
+.am-foot button{border:0;background:none;padding:0;font:600 12.5px inherit;font-family:inherit;color:#f87171;cursor:pointer}
 .am-foot button:hover{text-decoration:underline}
 .am-success{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:26px 0 18px}
 .am-success-ring{width:68px;height:68px;display:grid;place-items:center;border-radius:50%;color:#fff;margin-bottom:16px;
