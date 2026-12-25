@@ -164,9 +164,6 @@ const CSS = `
 .hero-tag,h1,.sub,.plats,.box,.vip-gold-card,.x-quota{will-change:auto}
 h1 em{display:inline-block;animation:x-swap .5s cubic-bezier(.2,.8,.2,1) both}
 
-/* top user badge wrapper */
-.x-top-user{display:flex;justify-content:center;margin:0 auto 14px}
-
 /* quota bar */
 .x-quota{position:relative;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:680px;margin:0 auto 14px;padding:11px 14px 14px;border-radius:16px;font-size:12.5px;overflow:hidden;background:rgba(15,23,42,.78);border:1px solid rgba(255,255,255,.09);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);contain:layout paint}
 .x-quota.vip{background:linear-gradient(135deg,rgba(250,204,21,.16),rgba(15,23,42,.9));border-color:rgba(250,204,21,.42)}
@@ -295,10 +292,8 @@ export default function HomePage() {
         }
       }, 1200)
 
-      // Top User count එක update කරනවා (Developer exclude වෙන්නේ /api/top-user එකේදී)
-      fetch('/api/top-user', { method: 'POST' })
-        .then(() => window.dispatchEvent(new Event('heshan-download')))
-        .catch(() => {})
+      // Top User badge එක refresh කරනවා (count +1 වෙන්නේ /api/download/route.ts එකෙන්)
+      window.dispatchEvent(new Event('heshan-download'))
 
       return () => clearTimeout(timer)
     }
@@ -380,11 +375,6 @@ export default function HomePage() {
       <p className="sub fade" style={{ ['--i' as any]: 2 }}>
         {t('heroSub')}
       </p>
-
-      {/* Top Downloader Badge (Realistic Gold Medal) */}
-      <div className="x-top-user fade" style={{ ['--i' as any]: 2 }}>
-        <TopUserBadge />
-      </div>
 
       {/* Daily Quota & VIP Status Bar */}
       <div className={`x-quota fade${tier === 'premium' ? ' vip' : ''}`} style={{ ['--i' as any]: 2 }}>
@@ -513,6 +503,9 @@ export default function HomePage() {
           </div>
         </div>
       )}
+
+      {/* Compact Top User Card (matches LiveStats cards) */}
+      <TopUserBadge />
 
       <LiveStats />
 
