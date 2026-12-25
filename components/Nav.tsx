@@ -176,6 +176,25 @@ export default function Nav() {
   }, [])
 
   useEffect(() => {
+    const locked = drawerOpen || vipModalOpen || !!infoSheet
+    if (!locked) return
+
+    const prevBodyOverflow = document.body.style.overflow
+    const prevHtmlOverflow = document.documentElement.style.overflow
+    const prevTouchAction = document.body.style.touchAction
+
+    document.body.style.overflow = 'hidden'
+    document.documentElement.style.overflow = 'hidden'
+    document.body.style.touchAction = 'none'
+
+    return () => {
+      document.body.style.overflow = prevBodyOverflow
+      document.documentElement.style.overflow = prevHtmlOverflow
+      document.body.style.touchAction = prevTouchAction
+    }
+  }, [drawerOpen, vipModalOpen, infoSheet])
+
+  useEffect(() => {
     const close = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
       if (navDropRef.current && !navDropRef.current.contains(e.target as Node)) setNavDropOpen(false)
@@ -236,7 +255,35 @@ export default function Nav() {
         .heshan-nav-drop { animation: navMenuSpring 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards; transform-origin: top center; }
         .heshan-nav-item-anim { opacity: 0; animation: navItemSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
         .heshan-user-drop { animation: userDropSpring 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards; transform-origin: top right; }
-        .heshan-drawer-v2 { animation: drawerIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .drawer-backdrop {
+          position: fixed !important;
+          inset: 0 !important;
+          z-index: 998 !important;
+          background: rgba(2, 6, 23, 0.72) !important;
+          backdrop-filter: blur(6px) !important;
+          -webkit-backdrop-filter: blur(6px) !important;
+          touch-action: none !important;
+          overscroll-behavior: contain !important;
+        }
+        .heshan-drawer-v2 {
+          position: fixed !important;
+          top: 0 !important;
+          right: 0 !important;
+          bottom: 0 !important;
+          height: 100dvh !important;
+          max-height: 100dvh !important;
+          width: min(86vw, 330px) !important;
+          z-index: 999 !important;
+          overflow-y: auto !important;
+          overflow-x: hidden !important;
+          overscroll-behavior: contain !important;
+          -webkit-overflow-scrolling: touch !important;
+          touch-action: pan-y !important;
+          animation: drawerIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .heshan-drawer-v2 > * {
+          flex-shrink: 0;
+        }
         .heshan-icon-bounce { animation: iconFloat 1.8s ease-in-out infinite; }
         .heshan-icon-wave, .heshan-icon-pulse { animation: iconPulse 2.2s ease-in-out infinite; }
         .heshan-nav-opt { transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, border-color 0.2s ease !important; }
@@ -584,7 +631,7 @@ export default function Nav() {
               display: 'flex',
               flexDirection: 'column',
               gap: 14,
-              padding: '16px 14px 20px',
+              padding: '16px 14px 36px',
               overflowY: 'auto',
             }}
           >
