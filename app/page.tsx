@@ -103,7 +103,7 @@ const IconDownload = (p: IconProps) => (
 const IconYoutube = (p: IconProps) => (
   <Svg {...p}>
     <rect x="2.5" y="5" width="19" height="14" rx="4" />
-    <path d="m10 9.5 5 2.5-5 2.5v-5Z" />
+    <path d="m10 9.5 5 2.5-5 2.5v-5Z" fill="currentColor" stroke="none" />
   </Svg>
 )
 const IconTikTok = (p: IconProps) => (
@@ -116,12 +116,27 @@ const IconInstagram = (p: IconProps) => (
   <Svg {...p}>
     <rect x="3" y="3" width="18" height="18" rx="5" />
     <circle cx="12" cy="12" r="4" />
-    <circle cx="17.2" cy="6.8" r=".6" fill="currentColor" />
+    <circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" />
   </Svg>
 )
 const IconFacebook = (p: IconProps) => (
   <Svg {...p}>
-    <path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8Z" />
+    <path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8Z" fill="currentColor" stroke="none" />
+  </Svg>
+)
+const IconSpotify = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9.5" />
+    <path d="M7.5 9.8c3-1 6.5-.8 9.2.6" />
+    <path d="M8.2 12.6c2.5-.8 5.4-.6 7.6.5" />
+    <path d="M8.9 15.2c2-.5 4.2-.4 6 .4" />
+  </Svg>
+)
+const IconPinterest = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9.5" />
+    <path d="M9.5 19l1.8-6.5" />
+    <path d="M11.3 12.5c-.5-1.2-.2-3 1.2-3.5 1.8-.6 3.3.8 2.8 2.8-.4 1.5-1.7 2.2-2.9 1.6" />
   </Svg>
 )
 const IconX = (p: IconProps) => (
@@ -141,31 +156,145 @@ const PLATFORM_ICONS: Record<string, (p: IconProps) => ReactElement> = {
   tiktok: IconTikTok,
   instagram: IconInstagram,
   facebook: IconFacebook,
+  spotify: IconSpotify,
+  pinterest: IconPinterest,
   twitter: IconX,
   x: IconX,
   whatsapp: IconChat,
 }
 
+const PLATFORM_BRAND_BG: Record<string, string> = {
+  youtube: 'linear-gradient(135deg, #ef4444, #b91c1c)',
+  tiktok: 'linear-gradient(135deg, #000000, #1f2937)',
+  instagram: 'linear-gradient(135deg, #f58529, #dd2a7b 55%, #8134af)',
+  facebook: 'linear-gradient(135deg, #3b82f6, #1d4ed8)',
+  spotify: 'linear-gradient(135deg, #22c55e, #15803d)',
+  pinterest: 'linear-gradient(135deg, #f43f5e, #be123c)',
+  twitter: 'linear-gradient(135deg, #334155, #0f172a)',
+  x: 'linear-gradient(135deg, #334155, #0f172a)',
+  whatsapp: 'linear-gradient(135deg, #22c55e, #16a34a)',
+}
+
 const PlatIcon = memo(function PlatIcon({ id }: { id: string }) {
   const Cmp = PLATFORM_ICONS[id.toLowerCase()] || IconDownload
-  return <Cmp size={17} />
+  return <Cmp size={19} />
 })
 
 /* ------------------------------------------------------------------ */
-/*  Scoped styles (transform / opacity only → smooth, no layout jank)  */
+/*  Scoped V2 styles                                                   */
 /* ------------------------------------------------------------------ */
 
 const CSS = `
-.x-ico{display:inline-block;vertical-align:-0.2em;flex:none}
-.plats button i{display:inline-flex;align-items:center;justify-content:center}
-.plats button,.fmt button,.x-press{-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .25s,border-color .25s,color .25s,box-shadow .25s,opacity .25s}
-.plats button:active,.fmt button:active,.x-press:active,.btn:active,.action-chip:active{transform:scale(.95)}
-.plats button.on i svg{animation:x-pop .45s cubic-bezier(.34,1.56,.64,1)}
-.hero-tag,h1,.sub,.plats,.box,.vip-gold-card,.x-quota{will-change:auto}
-h1 em{display:inline-block;animation:x-swap .5s cubic-bezier(.2,.8,.2,1) both}
+/* V2 Hero Section */
+.v2-hero{
+  text-align:center;
+  max-width:560px;
+  margin:4px auto 16px;
+  padding:0 6px;
+}
+.v2-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:5px 12px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.03em;
+  color:#fecaca;
+  background:rgba(239,68,68,.12);
+  border:1px solid rgba(248,113,113,.28);
+  margin-bottom:10px;
+}
+.v2-pill span{
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:#ef4444;
+  box-shadow:0 0 8px #ef4444;
+  animation:x-pulse 2s infinite;
+}
+.v2-title{
+  margin:0 0 8px;
+  font-size:clamp(26px,7vw,40px);
+  font-weight:900;
+  line-height:1.12;
+  letter-spacing:-0.03em;
+  color:#ffffff;
+}
+.v2-title em{
+  font-style:normal;
+  background:linear-gradient(135deg,var(--a,#ef4444),var(--a2,#f97316));
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  display:inline-block;
+  animation:x-swap .4s cubic-bezier(.2,.8,.2,1) both;
+}
+.v2-sub{
+  margin:0 auto;
+  max-width:410px;
+  font-size:13px;
+  line-height:1.5;
+  color:#94a3b8;
+  font-weight:500;
+}
 
-/* quota bar */
-.x-quota{position:relative;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:680px;margin:0 auto 14px;padding:11px 14px 14px;border-radius:16px;font-size:12.5px;overflow:hidden;background:rgba(15,23,42,.78);border:1px solid rgba(255,255,255,.09);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);contain:layout paint}
+/* V2 Horizontal App Icon Strip */
+.v2-plats{
+  display:flex;
+  gap:10px;
+  overflow-x:auto;
+  max-width:680px;
+  margin:0 auto 14px;
+  padding:4px 4px 10px;
+  scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+  scroll-snap-type:x proximity;
+}
+.v2-plats::-webkit-scrollbar{display:none}
+.v2-plat{
+  flex:0 0 auto;
+  min-width:68px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:6px;
+  padding:10px 8px 8px;
+  border-radius:16px;
+  border:1px solid rgba(255,255,255,.08);
+  background:rgba(15,23,42,.62);
+  color:#cbd5e1;
+  font-size:11px;
+  font-weight:700;
+  cursor:pointer;
+  scroll-snap-align:start;
+  transition:transform .18s cubic-bezier(.2,.8,.2,1),border-color .22s,background .22s,box-shadow .22s,color .22s;
+  -webkit-tap-highlight-color:transparent;
+}
+.v2-plat:active{transform:scale(.93)}
+.v2-plat-ico{
+  width:40px;
+  height:40px;
+  border-radius:13px;
+  display:grid;
+  place-items:center;
+  color:#fff;
+  box-shadow:0 6px 14px rgba(0,0,0,.35);
+  transition:transform .22s cubic-bezier(.34,1.56,.64,1);
+}
+.v2-plat.on{
+  color:#fff;
+  border-color:color-mix(in srgb,var(--a,#ef4444) 68%,rgba(255,255,255,.2));
+  background:linear-gradient(180deg,color-mix(in srgb,var(--a,#ef4444) 18%,rgba(15,23,42,.9)),rgba(15,23,42,.92));
+  box-shadow:0 8px 22px -6px color-mix(in srgb,var(--a,#ef4444) 55%,transparent);
+}
+.v2-plat.on .v2-plat-ico{
+  transform:scale(1.08);
+}
+
+/* Quota bar */
+.x-quota{position:relative;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:680px;margin:0 auto 12px;padding:10px 14px 12px;border-radius:16px;font-size:12.5px;overflow:hidden;background:rgba(15,23,42,.74);border:1px solid rgba(255,255,255,.09);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);contain:layout paint}
 .x-quota.vip{background:linear-gradient(135deg,rgba(250,204,21,.16),rgba(15,23,42,.9));border-color:rgba(250,204,21,.42)}
 .x-quota-text{display:inline-flex;align-items:center;gap:7px;color:#cbd5e1;font-weight:600}
 .x-quota-text svg{color:#facc15}
@@ -179,7 +308,7 @@ h1 em{display:inline-block;animation:x-swap .5s cubic-bezier(.2,.8,.2,1) both}
 .x-vip-on svg{animation:x-float 2.6s ease-in-out infinite}
 .x-actions{display:flex;align-items:center;gap:6px}
 
-/* buttons */
+/* Buttons */
 .x-btn{position:relative;display:inline-flex;align-items:center;gap:6px;border-radius:10px;font-size:11.5px;font-weight:700;cursor:pointer;overflow:hidden;line-height:1}
 .x-btn-green{border:1px solid rgba(34,197,94,.35);background:rgba(34,197,94,.14);color:#4ade80;padding:6px 10px}
 .x-btn-gold{border:1px solid rgba(250,204,21,.5);background:linear-gradient(135deg,#facc15,#f59e0b);color:#090d16;padding:6px 11px;font-weight:800;box-shadow:0 4px 12px rgba(250,204,21,.28)}
@@ -191,10 +320,11 @@ h1 em{display:inline-block;animation:x-swap .5s cubic-bezier(.2,.8,.2,1) both}
  .x-btn-pill:hover{background:rgba(250,204,21,.28);transform:translateY(-1px)}
  .vip-feat-item:hover{transform:translateY(-3px)}
  .vip-feat-item:hover .x-feat-ico{transform:scale(1.1) rotate(-4deg)}
+ .v2-plat:hover{border-color:rgba(255,255,255,.22);transform:translateY(-2px)}
 }
-.x-btn:focus-visible,.vip-feat-item:focus-visible,.plats button:focus-visible,.fmt button:focus-visible{outline:2px solid #fde047;outline-offset:2px}
+.x-btn:focus-visible,.vip-feat-item:focus-visible,.v2-plat:focus-visible,.fmt button:focus-visible{outline:2px solid #fde047;outline-offset:2px}
 
-/* vip showcase */
+/* VIP showcase */
 .x-vip-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .x-vip-title{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:800;color:#facc15;letter-spacing:.04em}
 .vip-feat-item{text-align:left;transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .25s,background-color .25s;animation:x-rise .55s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--n,0)*70ms + 250ms)}
@@ -204,21 +334,20 @@ h1 em{display:inline-block;animation:x-swap .5s cubic-bezier(.2,.8,.2,1) both}
 .x-feat-title{font-size:13px;font-weight:700;color:#fff;margin-bottom:2px}
 .x-feat-desc{font-size:11px;color:#94a3b8;line-height:1.4}
 
-/* download button content */
+/* Download button content */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px}
-
-/* result entry */
 .box>*:last-child{animation:x-rise .45s cubic-bezier(.2,.8,.2,1) both}
 
+@keyframes x-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}
 @keyframes x-pop{0%{transform:scale(.6);opacity:.4}60%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
-@keyframes x-swap{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes x-swap{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
 @keyframes x-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes x-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px) rotate(-4deg)}}
 @keyframes x-shine{0%,60%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
 
 @media (prefers-reduced-motion:reduce){
- .x-btn-gold::after,.x-vip-on svg,.plats button.on i svg,.x-num,h1 em,.vip-feat-item,.box>*:last-child{animation:none!important}
- .x-meter>span,.x-press,.x-feat-ico{transition:none!important}
+ .v2-pill span,.x-btn-gold::after,.x-vip-on svg,.x-num,.v2-title em,.vip-feat-item,.box>*:last-child{animation:none!important}
+ .x-meter>span,.x-press,.x-feat-ico,.v2-plat,.v2-plat-ico{transition:none!important}
 }
 `
 
@@ -292,9 +421,7 @@ export default function HomePage() {
         }
       }, 1200)
 
-      // Top User badge එක refresh කරනවා (count +1 වෙන්නේ /api/download/route.ts එකෙන්)
       window.dispatchEvent(new Event('heshan-download'))
-
       return () => clearTimeout(timer)
     }
     prevBusyRef.current = dl.busy
@@ -366,18 +493,19 @@ export default function HomePage() {
     <>
       <style>{CSS}</style>
 
-      <div className="hero-tag fade" style={{ ['--i' as any]: 0 }}>
-        <span /> {t('brandSub')}
-      </div>
-      <h1 className="fade" style={{ ['--i' as any]: 1 }}>
-        {t('heroTitlePrefix')} <em key={plat.id}>{plat.name}</em> {t('heroTitleSuffix')}
-      </h1>
-      <p className="sub fade" style={{ ['--i' as any]: 2 }}>
-        {t('heroSub')}
-      </p>
+      {/* Clean Centered V2 Hero Section */}
+      <header className="v2-hero fade" style={{ ['--i' as any]: 0 }}>
+        <div className="v2-pill">
+          <span /> {t('brandSub')}
+        </div>
+        <h1 className="v2-title">
+          {t('heroTitlePrefix')} <em key={plat.id}>{plat.name}</em> {t('heroTitleSuffix')}
+        </h1>
+        <p className="v2-sub">{t('heroSub')}</p>
+      </header>
 
       {/* Daily Quota & VIP Status Bar */}
-      <div className={`x-quota fade${tier === 'premium' ? ' vip' : ''}`} style={{ ['--i' as any]: 2 }}>
+      <div className={`x-quota fade${tier === 'premium' ? ' vip' : ''}`} style={{ ['--i' as any]: 1 }}>
         {tier === 'premium' ? (
           <span className="x-vip-on">
             <IconCrown size={16} /> {t('vipActive')}
@@ -415,20 +543,30 @@ export default function HomePage() {
         )}
       </div>
 
-      {/* Platform Selector Grid */}
-      <div className="plats fade" style={{ ['--i' as any]: 3 }}>
+      {/* Horizontal Scrollable App Icons Bar */}
+      <div className="v2-plats fade" style={{ ['--i' as any]: 2 }} role="tablist" aria-label="Platforms">
         {PLATFORMS.map((p) => (
-          <button key={p.id} type="button" className={p.id === plat.id ? 'on' : ''} onClick={() => pick(p)}>
-            <i>
+          <button
+            key={p.id}
+            type="button"
+            role="tab"
+            aria-selected={p.id === plat.id}
+            className={`v2-plat${p.id === plat.id ? ' on' : ''}`}
+            onClick={() => pick(p)}
+          >
+            <span
+              className="v2-plat-ico"
+              style={{ background: PLATFORM_BRAND_BG[p.id.toLowerCase()] || 'linear-gradient(135deg,#334155,#0f172a)' }}
+            >
               <PlatIcon id={p.id} />
-            </i>
-            {p.name}
+            </span>
+            <span>{p.name}</span>
           </button>
         ))}
       </div>
 
       {/* Main Downloader Box */}
-      <form className="box fade" style={{ ['--i' as any]: 4 }} onSubmit={submit}>
+      <form className="box fade" style={{ ['--i' as any]: 3 }} onSubmit={submit}>
         <div className="row">
           <div className="input-wrap">
             <input
@@ -468,9 +606,9 @@ export default function HomePage() {
         {dl.result && <ResultCard result={dl.result} icon={plat.icon} name={plat.name} />}
       </form>
 
-      {/* VIP PRO SHOWCASE: Only visible to Normal/Guest users; hides automatically once Premium is unlocked */}
+      {/* VIP PRO SHOWCASE */}
       {tier !== 'premium' && (
-        <div className="vip-gold-card fade" style={{ ['--i' as any]: 5, marginTop: 18, borderRadius: 22, padding: 16 }}>
+        <div className="vip-gold-card fade" style={{ ['--i' as any]: 4, marginTop: 18, borderRadius: 22, padding: 16 }}>
           <div className="x-vip-head">
             <div className="x-vip-title">
               <IconCrown size={16} />
@@ -504,7 +642,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Compact Top User Card (matches LiveStats cards) */}
+      {/* Compact Top User Card */}
       <TopUserBadge />
 
       <LiveStats />
@@ -521,7 +659,6 @@ export default function HomePage() {
         onQuotaUpdate={(next) => setQuota(next)}
       />
 
-      {/* Gift Box Celebration Animation when Premium is Unlocked */}
       <VipGiftModal isPremium={tier === 'premium'} userKey={userIdentifier} />
     </>
   )
