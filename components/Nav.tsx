@@ -220,13 +220,15 @@ export default function Nav() {
     NAV_ITEMS.find((item) => (item.href === '/' ? path === '/' : path.startsWith(item.href))) ||
     NAV_ITEMS[0]
 
-  const whatsappVipUrl = `https://wa.me/94719845166?text=${encodeURIComponent(
-    `Hello HESHAN OFC! 👑 I want to upgrade my account (${
-      user?.email || 'Guest User'
-    }) to VIP Premium on app.heshanofc.site (Interested in: ${vipFeatureName}).`
+  const whatsappVipUrl = `https://wa.me/94705836838?text=${encodeURIComponent(
+    `*Hello HESHAN OFC! 👑*\n\n` +
+      `> *I want to upgrade my account* ( 7day / 30day / lifetime ) 💎\n\n\n` +
+      `📧 *${user?.email || 'Guest User'}*\n\n` +
+      `*to VIP Premium on* app.heshanofc.site\n` +
+      `(Interested in: ${vipFeatureName})`
   )}`
 
-  const whatsappDevUrl = `https://wa.me/94719845166?text=${encodeURIComponent(
+  const whatsappDevUrl = `https://wa.me/94705836838?text=${encodeURIComponent(
     'Hello HESHAN OFC Developer! I am contacting from app.heshanofc.site.'
   )}`
 
@@ -894,7 +896,7 @@ export default function Nav() {
                 }}
               >
                 <span>📞 {t('contactDev')}</span>
-                <span style={{ fontSize: 11, color: '#34d399', fontWeight: 800 }}>+94 71 984 5166 →</span>
+                <span style={{ fontSize: 11, color: '#34d399', fontWeight: 800 }}>+94 70 583 6838 →</span>
               </button>
 
               <button
